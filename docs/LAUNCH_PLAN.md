@@ -167,7 +167,7 @@ Recommended if unsure: **local-only**, because adding accounts later is easy and
 | 3.3 | Privacy policy and terms for a free beta: what is stored, which services see it (screenshot server, error reporting, sync if chosen), how to delete it, age 16+, contact email | By Mar 28 |
 | 3.4 | A "Send feedback" link in the ⋯ menu, and cookieless analytics (Plausible, Umami or Cloudflare Web Analytics) or none | By Mar 28 |
 | 3.5 | You use the new version on your own devices for a week | Mar 29 to Apr 4 |
-| 3.6 | Invite 5 to 15 beta testers: friends, and if you like, an ADHD community you belong to. Send the guide and a 3-question survey for Apr 25: what annoyed you, would you be disappointed if it went away, would you pay $4 a month or $36 a year for it | Apr 5 |
+| 3.6 | Invite 5 to 15 beta testers, such as friends. Send the guide and a 3-question survey for Apr 25: what annoyed you, would you be disappointed if it went away, would you pay $4 a month or $36 a year for it | Apr 5 |
 | 3.7 | Write down the most you are willing to pay per month to run it yourself (a dollar number) | You, by Apr 11 |
 
 #### Tests added
