@@ -1,7 +1,7 @@
 // Local stats: days opened, hand-offs copied, items marked done; the "Mosaic feedback" group is left out.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, openApp, addText, restore } = require('./helpers');
+const { launch, openApp, reload, addText, restore } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 const stats = page => page.evaluate(() => JSON.parse(localStorage.getItem('mosaicPeek.stats')));
@@ -10,7 +10,7 @@ test('opening, copying a hand-off and marking done update the counts', async () 
   const { page, dialogs } = await openApp(browser);
   let s = await stats(page);
   assert.equal(s.days.length, 1);
-  await page.reload();
+  await reload(page);
   assert.equal((await stats(page)).days.length, 1, 'the same day counts once');
   const b = await addText(page, 'https://github.com');
   const id = Object.keys(b.tiles)[0];

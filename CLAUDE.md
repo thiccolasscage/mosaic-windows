@@ -13,6 +13,7 @@ Open `index.html` directly, or `python3 -m http.server 8080` from the repo root.
 
 ## Tests
 `npm ci && npx playwright install chromium && npm test` (GitHub Actions runs the same on every PR). After any edit to the inline `<script>` in `index.html`, run `npm run csp` to refresh the Content-Security-Policy hash, or the page script is blocked and the tests fail.
+In tests, load or reload pages with the `goto` / `reload` helpers from `tests/helpers.js`, not `page.goto` / `page.reload`: under CPU load Chromium sometimes leaves a just-loaded page disconnected from localStorage, and the helpers check for that and load again.
 
 ## Next
 - Check the Pages URL is still healthy.

@@ -6,6 +6,37 @@ const KEY = 'mosaicPeek.v1';
 
 async function launch(){ return chromium.launch(); }
 
+// Under CPU load, Chromium sometimes fails to connect a page it has just loaded to localStorage: the browser drops
+// the request when it races with the new document's commit (content/browser/dom_storage/dom_storage_context_wrapper.cc,
+// IsRequestValid: "we'll just fail to bind"). The page then works on an empty localStorage of its own, and nothing it
+// writes reaches the browser, so a saved board looks lost even though it is still stored. After every load, check that
+// a value the page writes can be read from a second page in the same context; if not, load the page again. The app is
+// never told about this check, and the value is removed before the test goes on.
+const PROBE = 'file://' + path.join(__dirname, 'probe.html'), PROBE_KEY = 'test.storageProbe';
+async function connected(page){
+  const token = String(Math.random());
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [PROBE_KEY, token]);
+  try {
+    for (let i = 0; i < 2; i++){ // the probe page can lose the same race, so a miss is checked with a fresh one
+      const probe = await page.context().newPage();
+      try { await probe.goto(PROBE); if (await probe.evaluate(k => localStorage.getItem(k), PROBE_KEY) === token) return true; }
+      finally { await probe.close(); }
+    }
+    return false;
+  } finally { await page.evaluate(k => localStorage.removeItem(k), PROBE_KEY); }
+}
+async function load(page, go){
+  for (let i = 1; ; i++){
+    await go();
+    if (await connected(page)) return;
+    if (i === 5) throw new Error('localStorage was not connected after 5 page loads');
+    process.stderr.write(`note: Chromium did not connect ${page.url()} to localStorage; loading it again\n`);
+    go = () => page.reload();
+  }
+}
+const goto = (page, url) => load(page, () => page.goto(url));
+const reload = page => load(page, () => page.reload());
+
 // A fresh page with an empty board. `errors` collects page errors and any Content-Security-Policy refusal.
 async function openApp(browser, { seed, route } = {}){
   const ctx = await browser.newContext({ acceptDownloads:true });
@@ -17,9 +48,9 @@ async function openApp(browser, { seed, route } = {}){
   page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|Refused/i.test(m.text())) errors.push(m.text()); });
   page.answer = null; // what the next prompt() gets
   page.on('dialog', d => { dialogs.push({ type:d.type(), message:d.message() }); d.type() === 'prompt' ? d.accept(page.answer ?? undefined) : d.accept(); });
-  await page.goto(APP);
+  await goto(page, APP);
   await page.evaluate(([k, s]) => { localStorage.clear(); if (s) localStorage.setItem(k, typeof s === 'string' ? s : JSON.stringify(s)); }, [KEY, seed || null]);
-  await page.reload();
+  await reload(page);
   return { ctx, page, errors, dialogs, outside };
 }
 
@@ -51,4 +82,4 @@ async function restore(page, board){
 async function menu(page, id){ await page.click('#menu summary'); await page.click('#' + id); }
 const tiles = b => Object.values(b.tiles);
 
-module.exports = { APP, KEY, launch, openApp, stored, saved, addText, addFile, restore, menu, tiles };
+module.exports = { APP, KEY, launch, goto, reload, openApp, stored, saved, addText, addFile, restore, menu, tiles };

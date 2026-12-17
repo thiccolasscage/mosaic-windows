@@ -1,7 +1,7 @@
 // Screenshots (mocked): Microlink first, thum.io after a rate limit, and private links never leave the device.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, openApp, addText, saved, tiles } = require('./helpers');
+const { launch, openApp, reload, addText, saved, tiles } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -51,7 +51,7 @@ test('a private tile and a private group are never sent anywhere', async () => {
   await page.click('#pvPriv');
   await page.keyboard.press('Escape');
   const n = outside.length;
-  await page.reload(); await page.waitForTimeout(500);
+  await reload(page); await page.waitForTimeout(500);
   assert.ok(!outside.some(u => u.includes('secret-group')), outside.filter(u => u.includes('secret')).join('\n'));
   assert.ok(!outside.slice(n).some(u => u.includes('public.example')), 'after it was made private, the public tile is not requested again');
   assert.equal(await page.locator('.tile', { hasText:'secret-group.example' }).locator('.st').textContent(), '🔒 private: no preview');
