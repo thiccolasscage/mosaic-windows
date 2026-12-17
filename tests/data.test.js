@@ -2,7 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const { launch, openApp, addText, saved, menu, restore, KEY } = require('./helpers');
+const { launch, openApp, addText, stored, saved, menu, restore, KEY } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 
@@ -50,8 +50,9 @@ test('export, clear and restore gives back an identical board', async () => {
   await page.click('#menu summary');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
   const file = JSON.parse(fs.readFileSync(await dl.path(), 'utf8'));
+  const full = await stored(page, KEY);
   await menu(page, 'btnClear');
-  assert.equal(Object.keys((await saved(page)).tiles).length, 0);
+  assert.equal(Object.keys((await saved(page, KEY, full)).tiles).length, 0);
   const after = await restore(page, file);
   assert.deepEqual(after.tiles, before.tiles);
   assert.deepEqual(after.groups, before.groups);
