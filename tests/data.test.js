@@ -2,14 +2,14 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const { launch, openApp, addText, stored, saved, menu, restore, KEY } = require('./helpers');
+const { launch, openApp, reload, addText, stored, saved, menu, restore, KEY } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 
 test('reload keeps the board', async () => {
   const { page } = await openApp(browser);
   await addText(page, 'https://github.com\n- [ ] a todo');
-  await page.reload();
+  await reload(page);
   assert.equal(await page.locator('.tile').count(), 2);
 });
 
@@ -67,10 +67,10 @@ test('weekly backup reminder shows once a board has 5 items, and Export clears i
   await Promise.all([page.waitForEvent('download'), page.click('#warn [data-act="export"]')]);
   assert.equal(await page.isVisible('#warn'), false, await page.textContent('#warn'));
   // "Remind me next week" also hides it
-  await page.evaluate(() => localStorage.removeItem('mosaicPeek.exports')); await page.reload();
+  await page.evaluate(() => localStorage.removeItem('mosaicPeek.exports')); await reload(page);
   assert.ok(await page.isVisible('#warn'));
   await page.click('#warn [data-act="snooze"]');
   assert.equal(await page.isVisible('#warn'), false, await page.textContent('#warn'));
-  await page.reload();
+  await reload(page);
   assert.equal(await page.isVisible('#warn'), false, await page.textContent('#warn'));
 });

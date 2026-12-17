@@ -1,7 +1,7 @@
 // Several boards per device, plus the views and undo working on each.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { APP, launch, openApp, addText, saved, menu } = require('./helpers');
+const { APP, launch, goto, reload, openApp, addText, saved, menu } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 const old = { version:2, groups:[{ id:'ungrouped', name:'Ungrouped', tileIds:['a1', 'a2'] }], tiles:{
@@ -29,9 +29,9 @@ test('boards: new, switch, reload, export name, rename, delete', async () => {
   await addText(page, 'https://github.com');
   await page.selectOption('#selBoard', 'main');
   assert.equal(await page.locator('.tile').count(), 2);
-  await page.reload();
+  await reload(page);
   assert.equal((await current(page)).id, 'main');
-  await page.selectOption('#selBoard', freshId); await page.reload();
+  await page.selectOption('#selBoard', freshId); await reload(page);
   assert.equal((await current(page)).id, freshId);
   await page.click('#menu summary');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
@@ -54,7 +54,7 @@ test('boards: new, switch, reload, export name, rename, delete', async () => {
 test('a board made in another tab shows up in the list', async () => {
   const { ctx, page } = await openApp(browser);
   const p2 = await ctx.newPage(); p2.on('dialog', d => d.accept('Other tab'));
-  await p2.goto(APP); await p2.selectOption('#selBoard', '+new');
+  await goto(p2, APP); await p2.selectOption('#selBoard', '+new');
   // the first tab hears about the new board through a storage event
   await page.waitForFunction(() => [...document.querySelectorAll('#selBoard option')].some(o => o.text === 'Other tab'), null, { timeout:5000 });
   assert.ok((await page.$$eval('#selBoard option', os => os.map(o => o.text))).includes('Other tab'));

@@ -1,7 +1,7 @@
 // Screenshots (mocked): Microlink first, thum.io after a rate limit, and private links never leave the device.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { launch, openApp, addText, saved, tiles } = require('./helpers');
+const { launch, openApp, reload, addText, saved, tiles } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -54,7 +54,7 @@ test('a private tile and a private group are never sent anywhere', async () => {
   await page.keyboard.press('Escape');
   await page.waitForFunction(id => JSON.parse(localStorage.getItem('mosaicPeek.v1')).tiles[id].noPeek === true, pub.id, { timeout:5000 });
   const n = outside.length;
-  await page.reload();
+  await reload(page);
   // proving nothing is requested: wait until the network has been quiet for 500 ms, so a wrongly queued preview would show up in `outside`
   await page.waitForLoadState('networkidle');
   assert.ok(!outside.some(u => u.includes('secret-group')), outside.filter(u => u.includes('secret')).join('\n'));
