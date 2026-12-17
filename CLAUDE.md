@@ -16,9 +16,11 @@ Open `index.html` directly, or `python3 -m http.server 8080` from the repo root.
 
 ## Next
 - Check the Pages URL is still healthy.
-- Tiles are `kind: 'link'` (http(s), Microlink peek) or `kind: 'note'` (text, optional non-web link). Keep old boards (no `kind`) loading.
+- Tiles are `kind: 'link'` (http(s), Microlink peek), `kind: 'note'` (text, optional non-web link) or `kind: 'file'` (bytes in IndexedDB `mosaicPeek.files`, tile holds `file:{id,name,type,size,...}`). Use `isWeb(t)` for "is a web link", never `!isNote(t)`. Keep old boards (no `kind`) loading.
+- File tiles: every path that drops tiles must also free their stored files (`forgetFiles`, `fsDelBoard`); the orphan sweep has guards, read `sweepOrphans` before touching it. Uploaded files are never opened as a page in the app's origin (only PDFs, in the preview frame).
+- Next: stage 2 of docs/superpowers/specs/2026-12-17-file-tiles-design.md (gallery view, arrange and select, slideshow).
 - Boards: several per device (`boards` index in `mosaicPeek.boards`, current id in `mosaicPeek.board`); board `main` keeps the original key `mosaicPeek.v1`, others use `mosaicPeek.b.<id>`.
 - Installable app: `manifest.webmanifest`, `sw.js` (network-first offline copy, `?nosw` removes it), icons. Only wired up over http(s); file:// stays as before.
 - Decided Oct 31, 2026: local-first storage with optional sign-in and sync; share-a-view links (snapshot first, server links with sync) after the Phase 0 safety fixes. See docs/LAUNCH_PLAN.md.
 - Views: Mosaic (groups grid), Tree (outline), Wall (forever wall: the visible items packed once into a patch that repeats endlessly; only tiles near the viewport are in the DOM, see `layoutWall` / `drawWall`).
-- Later: live/animated tiles on the wall, uploaded images/audio tiles, Microlink API key tier, browser extension that reads open tabs, sync.
+- Later: live/animated tiles on the wall, an audio player tile, Microlink API key tier, browser extension that reads open tabs, sync.

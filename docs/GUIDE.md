@@ -84,10 +84,10 @@ Paste it into Claude, Claude Code or another assistant. The hand-off already ask
 
 A bar under the toolbar reminds you once a week per board (when it holds 5 or more items) and shows the last export date.
 
-1. ⋯ menu, then Export board (JSON). A file like `mosaic-peek-my-board-2026-11-08.json` downloads, named after the board. (The date in the name is in UTC, so late in the evening it can show tomorrow.)
+1. ⋯ menu, then Export board. A file like `mosaic-peek-my-board-2026-11-08.json` downloads, named after the board. A board holding files downloads one `.zip` instead, with the board and every file inside. (The date in the name is in UTC, so late in the evening it can show tomorrow.)
 2. Put it in a cloud folder (Google Drive, iCloud, OneDrive).
 3. Imported the wrong thing? ⋯ menu, then ↶ Undo last import removes everything that add or import brought in, after showing you how many.
-4. To restore: ⋯ menu, then Restore board (JSON). This replaces the current board; it does not merge. To keep both, first pick "+ New empty board" from the board list (next to the title), then restore.
+4. To restore: ⋯ menu, then Restore board, and pick the `.zip` or `.json`. This replaces the current board; it does not merge. To keep both, first pick "+ New empty board" from the board list (next to the title), then restore.
 
 The board list also starts a fresh, empty board, renames the current one, or deletes it. Each board is saved and exported separately.
 
