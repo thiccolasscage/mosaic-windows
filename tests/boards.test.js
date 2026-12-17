@@ -58,7 +58,9 @@ test('a board made in another tab shows up in the list', async () => {
 
 test('wall and tree views render', async () => {
   const { page, errors } = await openApp(browser, { seed:old });
-  await page.click('[data-view=wall]'); await page.waitForTimeout(300);
+  await page.click('[data-view=wall]');
+  // the wall draws on the next animation frame, which can run late on a busy CI machine
+  await page.waitForSelector('.wtile', { timeout:5000 });
   assert.ok(await page.locator('.wtile').count() > 0);
   await page.click('[data-view=tree]');
   assert.equal(await page.locator('.trow').count(), 2);
