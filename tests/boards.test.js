@@ -23,7 +23,8 @@ test('boards: new, switch, reload, export name, rename, delete', async () => {
   let store = await ls(page);
   assert.equal(Object.keys(JSON.parse(store['mosaicPeek.b.' + freshId]).tiles).length, 2);
   assert.equal(Object.keys(JSON.parse(store['mosaicPeek.v1']).tiles).length, 2, 'the first board is untouched');
-  await menu(page, 'btnUndoImport'); await page.waitForTimeout(150);
+  await menu(page, 'btnUndoImport');
+  await page.waitForFunction(() => /^0 items/.test(document.querySelector('#stats').textContent), null, { timeout:5000 });
   assert.match(await page.textContent('#stats'), /^0 items/, 'undo works on the new board');
   await addText(page, 'https://github.com');
   await page.selectOption('#selBoard', 'main');
@@ -38,11 +39,13 @@ test('boards: new, switch, reload, export name, rename, delete', async () => {
   page.answer = 'Renamed';
   await page.selectOption('#selBoard', '+rename');
   assert.equal((await current(page)).name, 'Renamed');
-  await page.selectOption('#selBoard', '+delete'); await page.waitForTimeout(150);
+  await page.selectOption('#selBoard', '+delete');
+  await page.waitForFunction(k => localStorage.getItem(k) === null && document.querySelector('#selBoard').value === 'main', 'mosaicPeek.b.' + freshId, { timeout:5000 });
   store = await ls(page);
   assert.equal(store['mosaicPeek.b.' + freshId], undefined);
   assert.equal((await current(page)).id, 'main');
-  await page.selectOption('#selBoard', '+delete'); await page.waitForTimeout(150);
+  await page.selectOption('#selBoard', '+delete');
+  await page.waitForFunction(() => /only board/.test(document.querySelector('#toast').textContent), null, { timeout:5000 });
   assert.match(await page.textContent('#toast'), /only board/);
   assert.ok((await ls(page))['mosaicPeek.v1'], 'the last board is never deleted');
   assert.deepEqual(errors, []);
@@ -51,7 +54,9 @@ test('boards: new, switch, reload, export name, rename, delete', async () => {
 test('a board made in another tab shows up in the list', async () => {
   const { ctx, page } = await openApp(browser);
   const p2 = await ctx.newPage(); p2.on('dialog', d => d.accept('Other tab'));
-  await goto(p2, APP); await p2.selectOption('#selBoard', '+new'); await page.waitForTimeout(300);
+  await goto(p2, APP); await p2.selectOption('#selBoard', '+new');
+  // the first tab hears about the new board through a storage event
+  await page.waitForFunction(() => [...document.querySelectorAll('#selBoard option')].some(o => o.text === 'Other tab'), null, { timeout:5000 });
   assert.ok((await page.$$eval('#selBoard option', os => os.map(o => o.text))).includes('Other tab'));
   assert.equal((await current(page)).id, 'main');
 });

@@ -20,7 +20,8 @@ const evil = {
 test('a crafted board triggers no script and no navigation', async () => {
   const { page, errors, dialogs } = await openApp(browser);
   const b = await restore(page, evil);
-  await page.waitForTimeout(400); // let the broken screenshot fail and fall back
+  // let the broken screenshot fail, fall back to thum.io, fail again and be saved as failed
+  await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('mosaicPeek.v1')).tiles).some(t => t.peek === 'fail'), null, { timeout:5000 });
   assert.equal(await page.evaluate(() => window.__pwned), undefined);
   // every id was replaced with a safe one, and no javascript: link survived
   for (const t of tiles(b)){ assert.match(t.id, /^[A-Za-z0-9_-]{1,40}$/); assert.ok(!/^javascript:/i.test(t.url)); assert.ok(!/^javascript:/i.test(t.shot || '')); }
@@ -45,8 +46,10 @@ test('a crafted board triggers no script and no navigation', async () => {
 
 test('the Content-Security-Policy blocks injected inline script', async () => {
   const { page } = await openApp(browser);
-  await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<img src="data:," onerror="window.__inline=1"><img src="x:y" onerror="window.__inline=1">'; document.body.append(d); });
-  await page.waitForTimeout(300);
+  await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = '<img src="data:," onerror="window.__inline=1"><img src="x:y" onerror="window.__inline=1">'; document.body.append(d);
+    // a listener added here runs after the inline handlers had their chance on the same error event
+    d.querySelectorAll('img').forEach(i => i.addEventListener('error', () => { window.__errors = (window.__errors || 0) + 1; })); });
+  await page.waitForFunction(() => window.__errors === 2, null, { timeout:5000 });
   assert.equal(await page.evaluate(() => window.__inline), undefined);
 });
 
