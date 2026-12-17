@@ -2,7 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http'), fs = require('fs'), path = require('path');
-const { launch } = require('./helpers');
+const { launch, addText } = require('./helpers');
 
 const ROOT = path.join(__dirname, '..');
 const TYPES = { '.html':'text/html', '.js':'text/javascript', '.webmanifest':'application/manifest+json', '.png':'image/png', '.svg':'image/svg+xml' };
@@ -37,7 +37,7 @@ test('installable, works offline, updates when online, ?nosw removes the offline
   assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
   for (const f of ['icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'icon.svg']) assert.equal(await page.evaluate(async u => (await fetch(u)).status, f), 200, f);
   assert.equal(await page.$eval('#btnInstall', b => b.hidden), false, 'Install app is offered');
-  await page.click('#btnImport'); await page.fill('#taImport', 'https://github.com\n- [ ] offline todo'); await page.click('#btnDoImport'); await page.waitForTimeout(200);
+  await addText(page, 'https://github.com\n- [ ] offline todo'); // waits for the board to be saved
   await ctx.setOffline(true); await page.reload();
   assert.equal(await page.title(), 'Mosaic Peek');
   assert.equal(await page.locator('.tile').count(), 2);
@@ -46,7 +46,9 @@ test('installable, works offline, updates when online, ?nosw removes the offline
   await page.reload();
   assert.equal(await page.title(), 'Mosaic Peek NEW');
   override = null;
-  await page.goto(base + '?nosw'); await page.waitForTimeout(800);
+  await page.goto(base + '?nosw');
+  // the toast shows once the offline copy and its caches are gone
+  await page.waitForFunction(() => document.querySelector('#toast').textContent === 'Offline copy removed', null, { timeout:5000 });
   const left = await page.evaluate(async () => ({ regs:(await navigator.serviceWorker.getRegistrations()).length, caches:(await caches.keys()).filter(k => k.startsWith('mosaic-peek')).length }));
   assert.deepEqual(left, { regs:0, caches:0 });
   assert.deepEqual(errors, []);
