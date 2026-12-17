@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mosaic Peek</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-WLODRCabCDQjHOI5dz5p6ez7Z8iQKh+ghfncTY6d/jo='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Dfcr/vIVXtn03JfcbsDBpx4Xg9AC1hiUnGiciallHz0='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f1115">
 <meta name="description" content="A mosaic of mini windows for links, unfinished projects, to-dos, files and songs.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -736,10 +736,11 @@ function videoThumb(blob, name){
   const url = URL.createObjectURL(new Blob([blob], { type:mimeOf(name) }));
   return new Promise(res => {
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
-    const done = out => { clearTimeout(to); v.onloadeddata = v.onseeked = v.onerror = null; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); res(out); };
-    const to = setTimeout(() => done(null), 8000);
+    const done = out => { clearTimeout(to); v.onloadedmetadata = v.onloadeddata = v.onseeked = v.onerror = null; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); res(out); };
+    const to = setTimeout(() => done(null), 5000);
     const grab = async () => { const w = v.videoWidth, h = v.videoHeight; if (!w || !h) return done(null); try { done({ thumb:await drawTo(v, w, h, THUMB), w, h }); } catch(e){ done(null); } };
-    v.onloadeddata = () => { const d = v.duration, t = Number.isFinite(d) && d > 0 ? Math.min(1, d * 0.1) : 0; if (t > 0.05){ v.onseeked = grab; v.currentTime = t; } else grab(); };
+    v.onloadedmetadata = () => { const d = v.duration, t = Number.isFinite(d) && d > 0 ? Math.min(1, d * 0.1) : 0; if (t > 0.05){ v.onloadeddata = null; v.onseeked = grab; v.currentTime = t; } };
+    v.onloadeddata = () => { if (!v.onseeked) grab(); };
     v.onerror = () => done(null);
     v.src = url; v.load();
   });
@@ -761,20 +762,28 @@ const junkPath = p => p.split('/').some(x => /^\./.test(x) || x === '__MACOSX') 
 function folderGroup(path){ const parts = String(path).split('/').filter(Boolean); parts.pop(); return parts.map(x => x.trim().slice(0, 60)).join(' / ').slice(0, 120); }
 const isQuota = e => !!e && (e.name === 'QuotaExceededError' || /quota|space/i.test(e.message || ''));
 function busy(d){ uploading += d; document.body.classList.toggle('uploading', uploading > 0); }
+// Uploads and zip restores run one at a time, in order: each sees the tiles the one before it added (so duplicates
+// are caught), and an upload started during a restore lands on the restored board instead of being replaced.
+let jobs = Promise.resolve();
+function queueJob(fn){
+  busy(1);
+  const p = jobs.then(fn).catch(e => toast(`Something went wrong: ${e.message || e.name}`)).finally(() => busy(-1));
+  return jobs = p;
+}
 async function storeFile(id, blob, name, board){
   const [crc, th] = await Promise.all([crcOf(blob), makeThumb(blob, name)]);
   await fsPut(id, { boardId:board, blob, thumb:th.thumb || null, at:Date.now() });
   return { crc, hasThumb:!!th.thumb, w:th.w || 0, h:th.h || 0 };
 }
 // entries: [{ file, path }] where path is "Top/Sub/name" for files from a folder, else the file name.
-async function addFiles(entries, groupId){
+const addFiles = (entries, groupId) => queueJob(() => addFilesNow(entries, groupId));
+async function addFilesNow(entries, groupId){
   entries = entries.filter(e => e.file && !junkPath(e.path || e.file.name));
   if (!entries.length){ toast('No files to add'); return; }
   const board = boardId, existing = new Set(Object.values(state.tiles).map(keyOf));
   const fallback = () => state.groups.find(x => x.id === groupId) || state.groups.find(x => x.id === UNGROUPED);
   const batch = uid(), groupsBefore = new Set(state.groups.map(g => g.id));
   let added = 0, dup = 0, failed = 0, full = 0;
-  busy(1);
   try {
     for (let i = 0; i < entries.length && boardId === board; i++){
       if (entries.length > 1) progress(`Adding ${i + 1} of ${entries.length}…`);
@@ -790,15 +799,16 @@ async function addFiles(entries, groupId){
       state.tiles[t.id] = t;
       const folder = folderGroup(path || ''); // a folder's own name wins over the group it was dropped on
       (folder ? groupNamed(folder) : fallback()).tileIds.push(t.id);
-      if (++added % 8 === 0){ save(); render(); }
+      save(); // every tile is saved as it lands, so closing the tab mid-upload keeps what was added
+      if (++added % 8 === 0) render();
     }
   } finally {
     if (boardId === board){
       if (added) state.lastImport = { batch, at:Date.now(), count:added, groups:state.groups.filter(g => !groupsBefore.has(g.id)).map(g => g.id) };
       flush(); render();
     }
-    busy(-1);
   }
+  if (boardId !== board) return;
   checkBackup(); askPersist(); checkSpace(true);
   const s = n => n === 1 ? '' : 's';
   toast(full ? `Storage is full: added ${added} file${s(added)}, ${full} not added. Export a backup (⋯ → Export board) and remove large files to make room.`
@@ -1227,7 +1237,6 @@ async function restoreZip(f){
   for (const nm of z.keys()){ const m = nm.startsWith(prefix) && nm.slice(prefix.length).match(/^files\/([A-Za-z0-9_-]{1,40})\/[^/]+$/); if (m && !byId.has(m[1])) byId.set(m[1], z.get(nm)); }
   const next = sanitize({ version:2, groups:s.groups, tiles:s.tiles }), board = boardId, fts = Object.values(next.tiles).filter(isFile), made = new Map();
   let n = 0, lost = 0, full = false;
-  busy(1);
   try {
     for (const t of fts){
       if (boardId !== board) return;
@@ -1240,7 +1249,7 @@ async function restoreZip(f){
         made.set(t.file.id, t.file = { ...t.file, id:fid, size:blob.size, ...info });
       } catch(e){ if (isQuota(e)) full = true; lost++; }
     }
-  } finally { busy(-1); }
+  } finally { if (boardId !== board) toast('Restore stopped: the board changed.'); }
   if (boardId !== board) return;
   replaceState(next, full ? `Board restored, but storage filled up: ${lost} file${lost === 1 ? '' : 's'} not restored.` : lost ? `Board restored · ${lost} file${lost === 1 ? '' : 's'} not in the backup` : 'Board restored');
 }
@@ -1821,7 +1830,7 @@ $('fileJson').onchange = async e => {
   const f = e.target.files[0]; e.target.value=''; if (!f) return;
   try {
     const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
-    if (head[0] === 0x50 && head[1] === 0x4b){ if (uploading){ toast('Wait for the files being added to finish, then restore.'); return; } await restoreZip(f); }
+    if (head[0] === 0x50 && head[1] === 0x4b){ if (uploading){ toast('Wait for the files being added to finish, then restore.'); return; } await queueJob(() => restoreZip(f)); }
     else restoreBoard(JSON.parse(await f.text()));
   } catch(err){ toast('Restore failed: '+err.message); }
 };
@@ -1947,6 +1956,7 @@ function deleteBoard(){
 }
 selBoard.onchange = () => {
   const v = selBoard.value; selBoard.value = boardId;
+  if (uploading && v !== boardId){ toast('Wait for the files being added to finish, then switch boards.'); return; }
   if (v === '+new') newBoard(); else if (v === '+rename') renameBoard(); else if (v === '+delete') deleteBoard();
   else if (v && v !== boardId) switchBoard(v);
 };

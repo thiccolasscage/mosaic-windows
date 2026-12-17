@@ -291,3 +291,43 @@ test('storage nearly full shows a lasting warning', async () => {
   await page.waitForSelector('#warn .w-space');
   assert.match(await page.textContent('#warn'), /90% full/);
 });
+
+// Slows thumbnails down so a test can act while an upload is still running.
+const slowThumbs = page => page.evaluate(() => { const real = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function(...a){ setTimeout(() => real.apply(this, a), 300); }; });
+
+test('during an upload, switching boards waits and every tile is saved as it lands', async () => {
+  const { page } = await openApp(browser);
+  await slowThumbs(page);
+  await page.setInputFiles('#fileUp', [1, 2, 3, 4].map(i => ({ name:`s${i}.png`, mimeType:'image/png', buffer:png(i + 2, 3) })));
+  await page.waitForFunction(k => /"kind":"file"/.test(localStorage.getItem(k) || ''), KEY); // first tile saved, upload still running
+  assert.ok(await page.evaluate(() => document.body.classList.contains('uploading')));
+  page.answer = 'Other';
+  await page.selectOption('#selBoard', '+new');
+  assert.match(await page.textContent('#toast'), /Wait for the files/);
+  const b = await settle(page);
+  assert.equal(files(b).length, 4);
+  assert.equal(await page.inputValue('#selBoard'), 'main');
+  assert.equal(await storeCount(page, 4), 4);
+});
+
+test('a second upload or a restore started mid-upload waits its turn, and duplicates are still caught', async () => {
+  const { page } = await openApp(browser);
+  await slowThumbs(page);
+  const list = [1, 2, 3].map(i => ({ name:`d${i}.png`, mimeType:'image/png', buffer:png(i + 2, 3) }));
+  const dir = folder({ 'a.png':png(), 'b.png':png(6, 6) });
+  await page.setInputFiles('#fileUp', [path.join(dir, 'a.png'), path.join(dir, 'b.png')]);
+  await page.setInputFiles('#fileUp', [path.join(dir, 'a.png'), path.join(dir, 'b.png')]);
+  await page.setInputFiles('#dirUp', path.join(dir));
+  await page.waitForFunction(() => /duplicate/.test(document.querySelector('#toast').textContent), null, { timeout:15000 });
+  let b = await settle(page);
+  assert.equal(files(b).length, 2, 'the same files sent three times are added once');
+  assert.equal(await storeCount(page, 2), 2);
+  // a restore of a board, then an upload while it runs: the upload lands on the restored board
+  const zipped = require('./fixtures').zip([{ name:'board.json', data:JSON.stringify({ groups:[{ id:'ungrouped', name:'Ungrouped', tileIds:['r1'] }], tiles:{ r1:{ id:'r1', kind:'file', title:'R', file:{ id:'rf', name:'r.png' } } } }) }, { name:'files/rf/r.png', data:png(7, 7) }]);
+  await page.setInputFiles('#fileJson', { name:'b.zip', mimeType:'application/zip', buffer:zipped });
+  await page.setInputFiles('#fileUp', list);
+  await page.waitForFunction(() => /Added 3 files/.test(document.querySelector('#toast').textContent), null, { timeout:15000 });
+  b = await settle(page);
+  assert.deepEqual(files(b).map(t => t.file.name).sort(), ['d1.png', 'd2.png', 'd3.png', 'r.png']);
+  assert.equal(await storeCount(page, 4), 4);
+});
