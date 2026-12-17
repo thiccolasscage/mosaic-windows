@@ -19,8 +19,13 @@ A mosaic of mini windows for everything you've saved or started: links, unfinish
   - **A saved web page** (.html): its links become one group named after the page; relative links are completed from the page's address (from the file, or asked for).
   - **Chrome's `Bookmarks` file**, Firefox JSON backups, a JSON array of links/strings/objects, or `{ "Group name": [ ... ] }`.
   - **CSV / TXT / Markdown** lists, which load into the box first so you can check them.
+  - **Excel `.xlsx`** (first sheet: named columns like CSV, or any link or hyperlink cell), Windows **`.url`** and Mac **`.webloc`** shortcuts.
   - Non-web links such as `file://…`, `spotify:…` and `mailto:` are kept on note tiles. Bookmarklets and `chrome://` links are skipped.
   - Dropping onto a group adds to that group. Links dragged in from other tabs work too, and you can paste URLs anywhere on the page (outside inputs).
+- **Upload files… / Upload folder…** (in Add), or drop files and folders anywhere: the files themselves become tiles, kept on this device only (in the browser's IndexedDB, never uploaded anywhere). A folder becomes a group and its subfolders become groups named `Folder / Sub`. Dropped list files (`.csv .xlsx .json .html .txt .md .url .webloc`) ask whether to import the links inside or keep the file; a dropped folder never asks. Re-uploading the same files skips them. On iPhone, Upload files opens Photos or Files (folders can't be picked there).
+  - Pictures show a thumbnail and open in a photo viewer: ←/→ or swipe through the group's photos, wheel or pinch to zoom, drag to pan, double-click or double-tap to fit, with a strip of the group's photos alongside.
+  - Videos play in the preview. PDFs open in the preview (with Open in new tab and Download if only one page or nothing shows). CSV and Excel files show as a table (first 500 rows); JSON, text, Markdown and HTML show as text (HTML is never opened as a page). Anything else gets an icon, its size and a Download button.
+  - ✕ on a file tile shows "Removed · Undo" for 10 seconds before the stored file is deleted.
 - **Click a tile** to open the full-screen preview: a big screenshot or note card, with the rest of its group listed alongside. Use ←/→ to step through and Esc to close. Edit the title, link and **notes** there, and mark it ☆ favourite or ✓ done. **↗ Open** opens the real site.
 - **Copy hand-off** (in the preview) copies a brief for Claude made of the item, its link, its group and your notes. Each group's **Hand-off** button does the same for the whole group ("help me pick what to finish next").
 - **+ Group** creates a group. Double-click a group name (or use Rename) to rename it, ↑/↓ reorders, Delete moves its tiles back to Ungrouped, and "Open all" opens every link in the group.
@@ -34,8 +39,8 @@ A mosaic of mini windows for everything you've saved or started: links, unfinish
   - Click a tile to open the preview. Click a dashed **+** cell to add something.
   - Only the tiles near the screen are in the page, so big boards stay smooth.
 - **▦ Mosaic / ☰ Tree / ✦ Wall** toggles the view (remembered). Tree is a compact outline: group → site → page. A site with 2+ pages in a group folds under one site row; click it to expand. ▸/▾ collapses a group (saved with the board), and **Expand all / Collapse all** do every group and site at once. The search opens anything that matches. Rows drag between groups like tiles; click a row to preview it.
-- **⋯ menu**: Undo last import (removes everything the most recent add or import brought in, after a confirm showing the count), Retry previews, Export board (JSON), Restore board (JSON), Clear board. A board export includes groups, tiles, notes, favourites and cached screenshot URLs.
-- State persists in `localStorage` (key `mosaicPeek.v1`; older boards load as-is).
+- **⋯ menu**: Undo last import (removes everything the most recent add or import brought in, after a confirm showing the count), Retry previews, Export board, Restore board, Clear board. A board export includes groups, tiles, notes, favourites and cached screenshot URLs; a board with files exports one `.zip` (`board.json` plus a `files/` folder), and Restore takes that `.zip` or an older `.json`.
+- State persists in `localStorage` (key `mosaicPeek.v1`; older boards load as-is). File bytes live in IndexedDB (`mosaicPeek.files`); the board keeps only each file's name, size and id.
 
 ## Peeks
 - Favicon: `https://www.google.com/s2/favicons?domain=…&sz=64`.
@@ -46,7 +51,8 @@ A mosaic of mini windows for everything you've saved or started: links, unfinish
 
 ## Scope
 In: paste/CSV/Markdown/bookmark/JSON import, link + note tiles, mosaic grid, tree view, forever wall, full-screen preview, notes, favourites, done, Claude hand-off, light/dark, groups (create/rename/delete/reorder), drag-and-drop (tiles and files), localStorage, JSON export/import.
-Later: live/animated tiles on the wall, uploaded images/audio as tiles, browser extension reading open tabs, live iframes / in-tile browsing, multi-user sync, API-key Microlink tier.
+Also in: file tiles (images, PDF, video, tables, text, any file with Download), folder upload, photo viewer with zoom and pan, `.zip` backup, `.xlsx`/`.url`/`.webloc` link imports.
+Later: gallery view, tags, photo editing (stages 2-4 of docs/superpowers/specs/2026-12-17-file-tiles-design.md), live/animated tiles on the wall, an audio player tile, browser extension reading open tabs, live iframes / in-tile browsing, multi-user sync, API-key Microlink tier.
 
 ## Folder tree
 ```text
