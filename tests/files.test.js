@@ -2,7 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
-const { launch, openApp, saved, stored, menu, tiles, KEY } = require('./helpers');
+const { launch, openApp, reload, saved, stored, menu, tiles, KEY } = require('./helpers');
 const { png, PDF, xlsx, folder, settle, upload, drop, storeEntries, storeCount } = require('./fixtures');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
@@ -229,7 +229,7 @@ test('removing a file tile waits for Undo before freeing the file', async () => 
   await page.click('#pvDel');
   assert.equal(await storeCount(page, 1), 1);
   // a reload keeps the files of tiles that still exist
-  await page.reload();
+  await reload(page);
   await page.waitForSelector('.tile .fcard img.fthumb[src^="blob:"]');
   assert.equal(await storeCount(page, 1), 1);
   assert.deepEqual(errors, []);
@@ -266,7 +266,7 @@ test('stored files nobody uses are swept on load, but only when old', async () =
       t.oncomplete = r; });
     db.close();
   });
-  await page.reload();
+  await reload(page);
   for (const end = Date.now() + 3000; Date.now() < end && (await storeEntries(page)).some(e => e.id === 'orphanOld');) await page.waitForTimeout(25);
   const ids = (await storeEntries(page)).map(e => e.id).sort();
   assert.equal(ids.length, 3);

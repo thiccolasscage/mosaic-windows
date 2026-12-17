@@ -14,6 +14,13 @@ async function exportZip(page){
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btnExport')]);
   return { name:dl.suggestedFilename(), buf:fs.readFileSync(await dl.path()) };
 }
+// Clear board saves the empty board after the app's short save delay. Wait for that save, so a restore that follows
+// can't mistake it for its own save and read the board too early.
+async function clearBoard(page){
+  const full = await stored(page, KEY);
+  await menu(page, 'btnClear');
+  return saved(page, KEY, full);
+}
 async function restoreFile(page, name, buffer){
   const before = await stored(page, KEY);
   await page.setInputFiles('#fileJson', { name, mimeType:'application/octet-stream', buffer });
@@ -45,7 +52,7 @@ test('export with files makes one .zip; clear; restore brings back names, notes,
   const names = pyZipCheck(buf);
   assert.ok(names.includes('board.json'));
   assert.equal(names.filter(n => /^files\/[A-Za-z0-9_-]+\/(pic\.png|doc\.pdf)$/.test(n)).length, 2);
-  await menu(page, 'btnClear');
+  await clearBoard(page);
   assert.equal(await storeCount(page, 0), 0);
   const after = await restoreFile(page, name, buf);
   assert.equal(await storeCount(page, 2), 2);
@@ -65,7 +72,7 @@ test('a board without files still exports plain .json, and old .json backups sti
   const { name, buf } = await exportZip(page);
   assert.match(name, /\.json$/);
   const j = JSON.parse(buf.toString());
-  await menu(page, 'btnClear');
+  await clearBoard(page);
   const b = await restore(page, j);
   assert.deepEqual(urls(b), ['https://github.com']);
 });
@@ -125,7 +132,7 @@ test('zip64 backups are valid and restore', async () => {
   await upload(page, { name:'big.png', mimeType:'image/png', buffer:img });
   const { buf } = await exportZip(page);
   assert.ok(pyZipCheck(buf).some(n => n.endsWith('/big.png')));
-  await menu(page, 'btnClear');
+  await clearBoard(page);
   await restoreFile(page, 'big.zip', buf);
   assert.deepEqual(await downloadTile(page, 'big'), img);
   assert.deepEqual(errors, []);
