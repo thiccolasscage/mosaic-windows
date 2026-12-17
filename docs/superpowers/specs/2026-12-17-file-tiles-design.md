@@ -197,6 +197,33 @@ Folder names win over the group a folder was dropped on (same rule as bookmark f
 The stats line adds file count and stored size (`12 files · 340 MB`). If `navigator.storage.estimate()` reports
 over 80% used, a lasting warning suggests Export and removing large files.
 
+## Hands-on gallery (Kyle, Dec 17: "a hands on gallery view not just a photobook")
+
+Kyle picked all of: a Gallery view tab, zoom and pan, arrange and select, slideshow, plus "tagging, edit, etc".
+This grows the work past one change, so it is split into stages, each its own pull request on top of the file
+tiles. Order approved by Kyle Dec 17, one stage per session:
+
+1. **File tiles core** (this document above): upload, folders, viewers, photo viewer with **zoom and pan** (pinch or
+   scroll to zoom, drag to pan, double-tap or double-click to fit), zip backup, link-file types.
+2. **Gallery view**: a 4th view beside Mosaic, Tree and Wall showing only photos and videos in a tight grid (rows of
+   even height, photos keep their shape), a group filter, and **arrange and select**: drag to reorder; click-select,
+   Shift-click range, Ctrl/Cmd-click add, long-press on iPhone; with a selection: move to group, favourite, mark done,
+   remove (with undo), copy hand-off. **Slideshow**: full screen, 5 seconds per photo, pause, ←/→, Esc; videos play
+   through.
+3. **Tags**: any tile (link, note or file) can carry tags; tags show as chips, are typed in the preview, can be
+   added to a whole selection, and filter every view; search also matches tags. Tags export with the board.
+4. **Photo editing and details** (Kyle, Dec 17), all non-destructive: the original file is never changed; edits
+   are saved as settings on the tile and can be reverted, and "Save edited copy" downloads the result. The zip backup
+   keeps the original plus the edit settings.
+   - rotate, flip, crop, brightness/contrast
+   - one-tap filters (for example black-and-white, warm, cool)
+   - draw or annotate on top: arrows, circles, freehand, text, kept as a separate layer
+   - rename and details: file name (used for downloads), date taken (read from the photo when present, editable),
+     caption
+
+Builder's calls in this section: tags on every tile kind (not photos only); edits non-destructive, since nothing on
+the board is ever deleted without a clear undo; the stage order above.
+
 ## Testing
 
 Playwright tests (existing harness, `file://`, network blocked) for: upload single image, multi-file, folder with
@@ -211,6 +238,8 @@ Kyle checks on his iPhone: pick several photos, open the viewer and swipe, play 
 - File types with real viewers: images, PDFs and documents, video. Link imports: `.csv .html .json .xlsx`.
 - Storage approach A. Backup as one `.zip`. Dropped list files ask each time.
 - Must work on PC browsers and iPhone. Images open in a photobook-style viewer.
+- Hands-on gallery in 4 stages, in the order listed above, one per session; editing adds filters, annotation, and
+  rename and details.
 
 ## Builder's calls (listed so they can be checked)
 
