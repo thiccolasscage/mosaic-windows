@@ -35,7 +35,7 @@ test('a failing save shows a lasting warning until a save works', async () => {
     Storage.prototype.setItem = function(key, v){ if (window.__fail && key === k) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); return real.call(this, key, v); };
   }, KEY);
   await addText(page, 'https://github.com');
-  await page.waitForTimeout(3500); // longer than a toast
+  await page.waitForTimeout(3500); // time must pass: a toast hides after 2.8 s, and the warning has to outlast it
   assert.ok(await page.isVisible('#warn'));
   assert.match(await page.textContent('#warn'), /Saving failed/);
   await page.evaluate(() => { window.__fail = false; });

@@ -42,16 +42,21 @@ test('a private tile and a private group are never sent anywhere', async () => {
   await page.click('#btnNewGroup');
   await page.locator('.group', { hasText:'Secret' }).locator('button[title^="Make this group private"]').click();
   await page.click('#btnImport'); await page.fill('#taImport', 'https://secret-group.example/x'); await page.selectOption('#selGroup', { label:'Secret' }); await page.click('#btnDoImport');
-  // a single private tile: switch it off before its preview is fetched by importing with the network slow
-  await addText(page, 'https://public.example');
-  await page.waitForTimeout(500);
+  // a single private tile: import it into Ungrouped (the group picker still says Secret), let its preview load, then switch it off
+  await page.click('#btnImport'); await page.fill('#taImport', 'https://public.example'); await page.selectOption('#selGroup', 'ungrouped'); await page.click('#btnDoImport');
+  // wait for its preview to be fetched and saved
+  await page.waitForFunction(() => Object.values(JSON.parse(localStorage.getItem('mosaicPeek.v1') || '{"tiles":{}}').tiles)
+    .some(t => t.url === 'https://public.example' && t.peek === 'ok'), null, { timeout:5000 });
   const b = await saved(page);
   const pub = tiles(b).find(t => t.url === 'https://public.example');
   await page.locator(`.tile[data-id="${pub.id}"]`).click();
   await page.click('#pvPriv');
   await page.keyboard.press('Escape');
+  await page.waitForFunction(id => JSON.parse(localStorage.getItem('mosaicPeek.v1')).tiles[id].noPeek === true, pub.id, { timeout:5000 });
   const n = outside.length;
-  await page.reload(); await page.waitForTimeout(500);
+  await page.reload();
+  // proving nothing is requested: wait until the network has been quiet for 500 ms, so a wrongly queued preview would show up in `outside`
+  await page.waitForLoadState('networkidle');
   assert.ok(!outside.some(u => u.includes('secret-group')), outside.filter(u => u.includes('secret')).join('\n'));
   assert.ok(!outside.slice(n).some(u => u.includes('public.example')), 'after it was made private, the public tile is not requested again');
   assert.equal(await page.locator('.tile', { hasText:'secret-group.example' }).locator('.st').textContent(), '🔒 private: no preview');
