@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mosaic Peek</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Z+4WNyEDZ+Q/4V39o16UpwmRcdGNGy8XWqJIxIPTlFs='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-WLODRCabCDQjHOI5dz5p6ez7Z8iQKh+ghfncTY6d/jo='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f1115">
 <meta name="description" content="A mosaic of mini windows for links, unfinished projects, to-dos, files and songs.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -165,8 +165,43 @@ body.walling #stats{display:none}
 .side.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--acc)}
 .side img,.side .ic{width:16px;height:16px;flex:none;font-size:13px;line-height:16px;text-align:center}
 .side span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* file tiles */
+.fcard{position:relative;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px;text-align:center;color:var(--mute);font-size:12px;overflow:hidden;background:linear-gradient(135deg,hsl(var(--h,220) 30% var(--phL)),hsl(var(--h,220) 30% var(--phD)))}
+.fcard .fic{font-size:30px;line-height:1}
+.fcard .fn{color:var(--fg);font-weight:600;font-size:13px;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fcard img.fthumb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.fcard img.fthumb:not([src]){display:none}
+.fcard .play{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;padding-left:3px}
+.fcard.missing .fic{opacity:.45}
+.fcard.missing .fs{color:var(--warn)}
+#pv .big .fview{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-width:0;min-height:0;overflow:auto;padding:12px;text-align:center;color:var(--mute)}
+#pv .big .fview.tight{padding:0}
+.pzoom{position:relative;overflow:hidden;touch-action:none;width:100%;height:100%;cursor:zoom-in}
+.pzoom.zoomed{cursor:grab}
+.pzoom img.photo{width:100%;height:100%;object-fit:contain;transform-origin:0 0;display:block;user-select:none;-webkit-user-drag:none;pointer-events:none}
+#pv .big iframe.pdf{width:100%;flex:1;min-height:0;border:0;background:#fff}
+#pv .big video.fvid{max-width:100%;max-height:100%;width:100%;flex:1;min-height:0;background:#000}
+#pv .big pre.ftext{align-self:stretch;flex:1;margin:0;padding:14px 16px;overflow:auto;white-space:pre-wrap;word-break:break-word;text-align:left;color:var(--fg);font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+#pv .big .ftwrap{align-self:stretch;flex:1;overflow:auto;text-align:left}
+table.ftable{border-collapse:collapse;font-size:12px;color:var(--fg)}
+table.ftable th,table.ftable td{border:1px solid var(--line);padding:4px 8px;white-space:nowrap;max-width:320px;overflow:hidden;text-overflow:ellipsis}
+table.ftable th{background:var(--panel2);position:sticky;top:0}
+.fother .fic{font-size:64px}
+.fother .fn{color:var(--fg);font-weight:700;font-size:18px;word-break:break-all}
+#pvList.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px}
+#pvList.strip .side{padding:0;aspect-ratio:1;overflow:hidden;border-radius:8px;border:2px solid transparent}
+#pvList.strip .side.on{border-color:var(--acc);box-shadow:none}
+#pvList.strip .fcard{font-size:10px;gap:2px;padding:4px}
+#pvList.strip .fcard .fic{font-size:18px}
+#pvList.strip .fcard .fn{font-size:10px}
+#pvList.strip .fcard .fs{display:none}
+#toast.act{pointer-events:auto}
+#toast button{margin-left:10px;padding:2px 10px}
+body.uploading{cursor:progress}
 @media (max-width:760px){
   header{padding:8px 10px;gap:8px}
+  #pvList.strip{display:flex;overflow-x:auto}
+  #pvList.strip .side{flex:0 0 64px;height:64px}
   main{padding:10px}
   #sizeLbl{display:none!important}
   input[type=search]{flex:1 1 140px}
@@ -196,13 +231,15 @@ body.walling #stats{display:none}
     <button id="btnStats" title="What you've used, counted on this device only">📊 Your stats</button>
     <button id="btnUndoImport" title="Remove everything the last add or import brought in">↶ Undo last import</button>
     <button id="btnPeeks" title="Retry failed / fetch missing screenshots">↻ Retry previews</button>
-    <button id="btnExport">⤓ Export board (JSON)</button>
-    <button id="btnImportJson">⤒ Restore board (JSON)</button>
+    <button id="btnExport" title="Save this board, with its files, to one backup file">⤓ Export board</button>
+    <button id="btnImportJson" title="Restore a board from a .zip or .json backup">⤒ Restore board</button>
     <button class="danger" id="btnClear">Clear board</button>
     <button id="btnInstall" hidden title="Use Mosaic Peek as an app on this device">⊕ Install app</button>
   </div></details>
-  <input type="file" id="fileJson" accept=".json,application/json" hidden>
-  <input type="file" id="fileAny" accept=".csv,.txt,.md,.markdown,.json,.html,.htm,text/csv,text/plain,text/markdown,application/json,text/html" multiple hidden>
+  <input type="file" id="fileJson" accept=".json,.zip,application/json,application/zip" hidden>
+  <input type="file" id="fileAny" accept=".csv,.txt,.md,.markdown,.json,.html,.htm,.xlsx,.url,.webloc,text/csv,text/plain,text/markdown,application/json,text/html" multiple hidden>
+  <input type="file" id="fileUp" multiple hidden>
+  <input type="file" id="dirUp" webkitdirectory multiple hidden>
 </header>
 <div id="warn" hidden role="status"></div>
 <main id="board"></main>
@@ -210,18 +247,27 @@ body.walling #stats{display:none}
 <dialog id="dlgImport">
   <h3 style="margin-top:0">Add to your mosaic</h3>
   <p class="hint">One item per line: links, to-dos, unfinished projects, ideas. Lines that aren't links become note tiles. Markdown lists, <code>- [ ]</code> / <code>- [x]</code> and <code>[title](url)</code> work, and CSV uses columns named <code>url</code>, <code>title</code>, <code>note</code>, <code>group</code>.<br>
-  <b>Load file</b> also takes browser bookmark exports (HTML), Chrome's <code>Bookmarks</code> file and JSON lists; folders become groups. You can also drop files or links anywhere on the page.</p>
+  <b>Load file</b> also takes browser bookmark exports (HTML), Chrome's <code>Bookmarks</code> file, JSON lists, Excel sheets and <code>.url</code> / <code>.webloc</code> shortcuts; folders become groups.<br>
+  <b>Upload files</b> or <b>Upload folder</b> puts the files themselves on the board (photos, PDFs, videos, documents), kept on this device only. You can also drop files, folders or links anywhere on the page.</p>
   <textarea id="taImport" placeholder="https://example.com&#10;github.com&#10;- [ ] Finish the portfolio redesign&#10;[Cool shader](https://shadertoy.com) - remix this"></textarea>
   <div class="row">
     <label class="hint">Into group:
       <select id="selGroup"></select>
     </label>
-    <button id="btnFile">Load file…</button>
+    <button id="btnFile" title="Read the links inside a list, bookmarks file or sheet">Load file…</button>
+    <button id="btnUpFiles" title="Put files on the board as tiles">Upload files…</button>
+    <button id="btnUpFolder" title="Put a folder on the board: it becomes a group, subfolders become groups too">Upload folder…</button>
     <button id="btnSample">Samples</button>
     <span class="spacer"></span>
     <button id="btnCancel">Cancel</button>
     <button class="primary" id="btnDoImport">Add</button>
   </div>
+</dialog>
+
+<dialog id="dlgDrop">
+  <h3 style="margin-top:0">Import links, or keep as files?</h3>
+  <p id="dropMsg"></p>
+  <div class="row"><span class="spacer"></span><button id="dropKeep">Keep as a file</button><button class="primary" id="dropLinks">Import the links inside</button></div>
 </dialog>
 
 <div id="pv" role="dialog" aria-modal="true" aria-label="Preview">
@@ -319,6 +365,12 @@ function sanitize(s){
     const id = SAFE_ID.test(key) && !tiles[key] ? key : uid();
     newId[key] = id;
     const t = { ...raw, id, url:str(raw.url).trim(), title:str(raw.title), note:str(raw.note), shot:str(raw.shot) };
+    delete t.file;
+    if (t.kind === 'file'){
+      const f = cleanFile(raw.file);
+      if (f){ Object.assign(t, { file:f, url:'', shot:'', peek:'na' }); delete t.noPeek; delete t.via; tiles[id] = t; continue; }
+      t.kind = 'note'; t.url = ''; if (!t.title) t.title = baseName(str(raw.file && raw.file.name)) || 'Missing file';
+    }
     t.kind = t.kind === 'note' ? 'note' : 'link';
     if (t.kind === 'link'){
       const u = normalize(t.url);
@@ -385,11 +437,50 @@ function defaultTitle(url){
 }
 function linkName(raw){ try { return decodeURIComponent(raw.split(/[\/:]/).filter(Boolean).pop() || raw); } catch(e){ return raw; } }
 const isNote = t => t.kind === 'note';
+// kind 'file' = a file kept on this device: its bytes live in IndexedDB (see "file store"), the tile holds
+// { file:{ id, name, type, size, modified, crc, hasThumb, w, h } } and never has a link or a peek.
+const isFile = t => t.kind === 'file';
+const isWeb = t => t.kind === 'link';
+// The type of a file always comes from its name, never from the browser, a board or a zip.
+const MIME = { png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp', avif:'image/avif', bmp:'image/bmp', svg:'image/svg+xml',
+  pdf:'application/pdf', mp4:'video/mp4', m4v:'video/mp4', webm:'video/webm', mov:'video/quicktime',
+  csv:'text/csv', xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', json:'application/json', txt:'text/plain', md:'text/markdown', markdown:'text/markdown',
+  html:'text/html', htm:'text/html', url:'text/plain', webloc:'application/xml', xml:'application/xml',
+  mp3:'audio/mpeg', m4a:'audio/mp4', wav:'audio/wav', flac:'audio/flac', ogg:'audio/ogg', aac:'audio/aac', zip:'application/zip',
+  doc:'application/msword', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls:'application/vnd.ms-excel',
+  ppt:'application/vnd.ms-powerpoint', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation', heic:'image/heic', rtf:'application/rtf' };
+function extOf(name){ const m = String(name).match(/\.([a-z0-9]{1,8})$/i); return m ? m[1].toLowerCase() : ''; }
+function mimeOf(name){ return MIME[extOf(name)] || 'application/octet-stream'; }
+function fileKind(name){
+  const e = extOf(name);
+  if (/^(png|jpe?g|gif|webp|avif|bmp|svg)$/.test(e)) return 'image';
+  if (/^(mp4|m4v|webm|mov)$/.test(e)) return 'video';
+  if (e === 'pdf') return 'pdf';
+  if (e === 'csv' || e === 'xlsx') return 'table';
+  if (/^(json|txt|md|markdown|html?)$/.test(e)) return 'text';
+  return 'other';
+}
+function fileIcon(name){
+  const k = fileKind(name), e = extOf(name);
+  return { image:'🖼', video:'🎬', pdf:'📕', table:'📊', text:'📄' }[k]
+    || (/^(mp3|m4a|wav|flac|ogg|aac|aiff?)$/.test(e) ? '🎵' : /^(zip|rar|7z|gz|tar)$/.test(e) ? '🗜' : /^(docx?|rtf|pages|odt)$/.test(e) ? '📃' : /^(pptx?|key)$/.test(e) ? '📽' : '📦');
+}
+function fmtSize(n){ n = +n || 0; if (n < 1024) return n + ' B'; const u = ['KB','MB','GB','TB']; let i = -1; do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1); return (n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i]; }
+function baseName(s){ return String(s).split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f]/g, '').trim(); }
+// A file tile's metadata as it may be stored: a safe id, a plain name, numbers, and the type re-derived from the name.
+function cleanFile(f){
+  if (!f || typeof f !== 'object' || !SAFE_ID.test(f.id)) return null;
+  const name = baseName(str(f.name)).slice(0, 200) || 'file';
+  const num = v => { v = +v; return Number.isFinite(v) && v >= 0 ? v : 0; };
+  return { id:f.id, name, type:mimeOf(name), size:num(f.size), modified:num(f.modified), crc:num(f.crc) >>> 0, hasThumb:!!f.hasThumb, w:num(f.w), h:num(f.h) };
+}
 // Private tiles (or every tile in a private group) are never sent to the screenshot or favicon services.
 const isPrivate = t => !!(t.noPeek || (groupOf(t.id) || {}).noPeek);
 state = load();
-const label = t => t.title || (isNote(t) ? (t.url ? linkName(t.url) : 'Untitled note') : defaultTitle(t.url));
-const keyOf = t => isNote(t) ? (t.url ? 'u:'+t.url.toLowerCase() : 'n:'+(t.title||'').trim().toLowerCase()) : dedupeKey(t.url);
+const label = t => t.title || (isFile(t) ? t.file.name : isNote(t) ? (t.url ? linkName(t.url) : 'Untitled note') : defaultTitle(t.url));
+// Files count as the same when name, size and last-changed time match, so uploading a folder again skips what's there.
+const fileKey = f => 'f:' + String(f.name).toLowerCase() + '|' + f.size + '|' + (f.modified || 0);
+const keyOf = t => isFile(t) ? fileKey(t.file) : isNote(t) ? (t.url ? 'u:'+t.url.toLowerCase() : 'n:'+(t.title||'').trim().toLowerCase()) : dedupeKey(t.url);
 
 // ---------- parsing ----------
 function parseCSVLine(line){
@@ -410,11 +501,12 @@ function cleanLine(l){
   if (m){ const rest = (l.slice(0,m.index) + ' ' + l.slice(m.index+m[0].length)).replace(/^[\s\-–—:|,]+|[\s\-–—:|,]+$/g,'').trim(); return { url:m[0], title:rest, done }; }
   return { url:l, done };
 }
+const URL_COLS = ['url','link','href','address','uri'];
 function parseInput(text){
   const lines = text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
   if (!lines.length) return [];
   const head = parseCSVLine(lines[0]).map(h=>h.trim().toLowerCase());
-  const ui = head.findIndex(h => ['url','link','href','address','uri'].includes(h));
+  const ui = head.findIndex(h => URL_COLS.includes(h));
   // CSV only with a recognised url column, or when every line (the first too) starts with a link; anything else is a plain list, so no line is ever dropped as a guessed header.
   const csv = lines.some(l=>/[,\t]/.test(l)) && (ui >= 0 || (lines.length > 1 && lines.every(l => normalize(parseCSVLine(l)[0]))));
   if (!csv) return lines.map(cleanLine);
@@ -487,6 +579,8 @@ function fromJson(j){
   return out;
 }
 function itemsFromFile(name, text, askBase){
+  if (/\.url$/i.test(name)) return fromUrlFile(text, name);
+  if (/\.webloc$/i.test(name)) return fromWebloc(text, name);
   if (/\.html?$/i.test(name) || /<dt>\s*<a\s/i.test(text)) return fromBookmarksHtml(text, askBase);
   if (/\.json$/i.test(name) || /^\s*[\[{]/.test(text)){
     const j = JSON.parse(text);
@@ -531,7 +625,10 @@ function addItems(items, groupId, alsoSkipped = 0){
 async function importFile(f, groupId){
   let res;
   const askBase = n => prompt(`${f.name} has ${n} links without a full web address. What was the page's address? (for example https://example.com)`, 'https://');
-  try { res = itemsFromFile(f.name, await f.text(), askBase); } catch(e){ toast(`Couldn't read ${f.name}: ${e.message}`); return; }
+  try {
+    if (extOf(f.name) === 'xlsx'){ const x = await xlsxSheet(await unzip(f)); res = itemsFromRows(x.rows, x.links); }
+    else res = itemsFromFile(f.name, await f.text(), askBase);
+  } catch(e){ toast(`Couldn't read ${f.name}: ${e.message}`); return; }
   if (res.board){ restoreBoard(res.board); return; }
   if (!res.length){ toast(`Nothing found in ${f.name}` + (res.skipped ? ` (${res.skipped} links had no full address)` : '')); return; }
   addItems(res, groupId || UNGROUPED, res.skipped || 0);
@@ -551,26 +648,608 @@ function undoLastImport(){
   const at = new Date(when).toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
   if (!confirm(`Remove the ${ids.length} item${ids.length===1?'':'s'} added at ${at}? Export a backup first if you're unsure.`)) return;
   closePreview(false);
-  const gone = new Set(ids);
+  const gone = new Set(ids), fids = ids.map(id => state.tiles[id]).filter(t => t && isFile(t)).map(t => t.file.id);
   for (const id of ids) delete state.tiles[id];
   for (const g of state.groups) g.tileIds = g.tileIds.filter(id => !gone.has(id));
   const made = new Set((li && li.groups) || []);
   state.groups = state.groups.filter(g => !(made.has(g.id) && !g.tileIds.length));
   delete state.lastImport;
-  save(); render(); toast(`Removed ${ids.length} item${ids.length===1?'':'s'}`);
+  save(); render(); forgetFiles(fids); toast(`Removed ${ids.length} item${ids.length===1?'':'s'}`);
 }
 function restoreBoard(s){
-  if (!s.groups || !s.tiles){ toast('Import failed: missing groups/tiles'); return; }
-  if (Object.keys(state.tiles).length && !confirm(`Replace the board "${boardName()}" with this file?\n\nTo keep both: Cancel, pick "+ New empty board" from the board list, then restore again.`)) return;
+  if (!s || !s.groups || !s.tiles){ toast('Import failed: missing groups/tiles'); return; }
+  if (uploading){ toast('Wait for the files being added to finish, then restore.'); return; }
+  if (!confirmReplace()) return;
+  replaceState(sanitize({ version:2, groups:s.groups, tiles:s.tiles }));
+}
+
+// ---------- file store ----------
+// File bytes live in IndexedDB, one record per file: { boardId, blob, thumb, at }. Boards stay in localStorage,
+// so boards without files work exactly as before. Two boards never share a file id; every delete also checks
+// the record's boardId, because a plain .json restore keeps a board's old ids.
+const FDB = 'mosaicPeek.files';
+let dbP = null;
+function fdb(){
+  if (!dbP) dbP = new Promise((res, rej) => {
+    if (!window.indexedDB){ rej(new Error('This browser has no file storage')); return; }
+    const r = indexedDB.open(FDB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files').createIndex('board', 'boardId');
+    r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); dbP = null; }; res(db); };
+    r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error('File storage is busy in another tab'));
+  }).catch(e => { dbP = null; throw e; });
+  return dbP;
+}
+// Runs `work(store)` in one transaction; resolves once it has committed, with the request's result (or what work returned).
+function idb(mode, work){
+  return fdb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction('files', mode); let out;
+    tx.oncomplete = () => res(out instanceof IDBRequest ? out.result : out);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error || new DOMException('Storage write was cancelled', 'AbortError'));
+    try { out = work(tx.objectStore('files')); } catch(e){ try { tx.abort(); } catch(_){} rej(e); }
+  }));
+}
+const fsPut = (id, rec) => idb('readwrite', st => { st.put(rec, id); });
+const fsGet = id => idb('readonly', st => st.get(id));
+function fsDel(ids, board){
+  ids = [...new Set(ids)].filter(Boolean); if (!ids.length) return Promise.resolve();
+  return idb('readwrite', st => { for (const id of ids){ const r = st.get(id); r.onsuccess = () => { if (r.result && r.result.boardId === board) st.delete(id); }; } });
+}
+function fsEach(board, mode, fn){
+  return idb(mode, st => { const out = [], c = st.index('board').openCursor(IDBKeyRange.only(board)); c.onsuccess = () => { const cur = c.result; if (!cur) return; fn(cur, out); cur.continue(); }; return out; });
+}
+const fsKeys = board => fsEach(board, 'readonly', (cur, out) => out.push({ id:cur.primaryKey, at:cur.value.at || 0 }));
+const fsDelBoard = board => fsEach(board, 'readwrite', cur => cur.delete());
+// This board's record for a file id, or null when it isn't stored here.
+async function fileRecord(id){ const r = await fsGet(id); return r && r.boardId === boardId && r.blob ? r : null; }
+
+// CRC-32, needed for the zip backup; worked out once per file, when it's added.
+const CRC_T = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(b, crc = 0){ crc = ~crc; for (let i = 0; i < b.length; i++) crc = CRC_T[(crc ^ b[i]) & 255] ^ (crc >>> 8); return ~crc >>> 0; }
+async function crcOf(blob){ let c = 0; for (let i = 0; i < blob.size; i += 4194304) c = crc32(new Uint8Array(await blob.slice(i, i + 4194304).arrayBuffer()), c); return c; }
+
+// ---------- thumbnails ----------
+// A small picture (longest side 480 px) for images and videos, made once when the file is added.
+const THUMB = 480;
+function loadImg(url){ return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('This browser can\'t show that picture')); im.src = url; }); }
+const canvasBlob = (c, type, q) => new Promise(res => { try { c.toBlob(res, type, q); } catch(e){ res(null); } });
+async function drawTo(src, sw, sh, max){
+  const k = Math.min(1, max / Math.max(sw, sh)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(sw * k)); c.height = Math.max(1, Math.round(sh * k));
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  let b = await canvasBlob(c, 'image/webp', 0.82);
+  if (!b || b.type !== 'image/webp'){ // Safari can't write WebP: JPEG on a light background instead
+    const j = document.createElement('canvas'); j.width = c.width; j.height = c.height;
+    const g = j.getContext('2d'); g.fillStyle = '#f4f5f8'; g.fillRect(0, 0, j.width, j.height); g.drawImage(c, 0, 0);
+    b = await canvasBlob(j, 'image/jpeg', 0.85);
+  }
+  return b;
+}
+// Draws a picture file to a plain bitmap. SVGs are only ever shown this way, so a script inside one never runs.
+async function rasterize(blob, name, max){
+  const url = URL.createObjectURL(new Blob([blob], { type:mimeOf(name) }));
+  try { const im = await loadImg(url); const w = im.naturalWidth || 300, h = im.naturalHeight || 150; return { thumb:await drawTo(im, w, h, max), w, h }; }
+  finally { URL.revokeObjectURL(url); }
+}
+function videoThumb(blob, name){
+  const url = URL.createObjectURL(new Blob([blob], { type:mimeOf(name) }));
+  return new Promise(res => {
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+    const done = out => { clearTimeout(to); v.onloadeddata = v.onseeked = v.onerror = null; v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); res(out); };
+    const to = setTimeout(() => done(null), 8000);
+    const grab = async () => { const w = v.videoWidth, h = v.videoHeight; if (!w || !h) return done(null); try { done({ thumb:await drawTo(v, w, h, THUMB), w, h }); } catch(e){ done(null); } };
+    v.onloadeddata = () => { const d = v.duration, t = Number.isFinite(d) && d > 0 ? Math.min(1, d * 0.1) : 0; if (t > 0.05){ v.onseeked = grab; v.currentTime = t; } else grab(); };
+    v.onerror = () => done(null);
+    v.src = url; v.load();
+  });
+}
+async function makeThumb(blob, name){
+  try {
+    const k = fileKind(name);
+    if (k === 'image') return await rasterize(blob, name, THUMB);
+    if (k === 'video') return await videoThumb(blob, name) || {};
+  } catch(e){}
+  return {};
+}
+
+// ---------- adding files ----------
+let uploading = 0;
+const LISTISH = /\.(csv|xlsx|json|html?|txt|md|markdown|url|webloc)$/i;
+const junkPath = p => p.split('/').some(x => /^\./.test(x) || x === '__MACOSX') || /^(thumbs\.db|desktop\.ini)$/i.test(p.split('/').pop());
+// "Top/Sub/file.png" → group "Top / Sub"; a file on its own → no folder group.
+function folderGroup(path){ const parts = String(path).split('/').filter(Boolean); parts.pop(); return parts.map(x => x.trim().slice(0, 60)).join(' / ').slice(0, 120); }
+const isQuota = e => !!e && (e.name === 'QuotaExceededError' || /quota|space/i.test(e.message || ''));
+function busy(d){ uploading += d; document.body.classList.toggle('uploading', uploading > 0); }
+async function storeFile(id, blob, name, board){
+  const [crc, th] = await Promise.all([crcOf(blob), makeThumb(blob, name)]);
+  await fsPut(id, { boardId:board, blob, thumb:th.thumb || null, at:Date.now() });
+  return { crc, hasThumb:!!th.thumb, w:th.w || 0, h:th.h || 0 };
+}
+// entries: [{ file, path }] where path is "Top/Sub/name" for files from a folder, else the file name.
+async function addFiles(entries, groupId){
+  entries = entries.filter(e => e.file && !junkPath(e.path || e.file.name));
+  if (!entries.length){ toast('No files to add'); return; }
+  const board = boardId, existing = new Set(Object.values(state.tiles).map(keyOf));
+  const fallback = () => state.groups.find(x => x.id === groupId) || state.groups.find(x => x.id === UNGROUPED);
+  const batch = uid(), groupsBefore = new Set(state.groups.map(g => g.id));
+  let added = 0, dup = 0, failed = 0, full = 0;
+  busy(1);
+  try {
+    for (let i = 0; i < entries.length && boardId === board; i++){
+      if (entries.length > 1) progress(`Adding ${i + 1} of ${entries.length}…`);
+      const { file, path } = entries[i];
+      const name = baseName(file.name).slice(0, 200) || 'file', meta = { name, size:file.size, modified:file.lastModified || 0 };
+      const k = fileKey(meta); if (existing.has(k)){ dup++; continue; }
+      const fid = uid(); let info;
+      try { info = await storeFile(fid, file, name, board); }
+      catch(e){ if (isQuota(e)){ full = entries.length - i; break; } failed++; continue; }
+      if (boardId !== board){ fsDel([fid], board).catch(() => {}); break; }
+      existing.add(k);
+      const t = { id:uid(), kind:'file', url:'', title:name.replace(/\.[^.]+$/, '') || name, note:'', shot:'', peek:'na', added:Date.now(), batch, file:{ id:fid, ...meta, type:mimeOf(name), ...info } };
+      state.tiles[t.id] = t;
+      const folder = folderGroup(path || ''); // a folder's own name wins over the group it was dropped on
+      (folder ? groupNamed(folder) : fallback()).tileIds.push(t.id);
+      if (++added % 8 === 0){ save(); render(); }
+    }
+  } finally {
+    if (boardId === board){
+      if (added) state.lastImport = { batch, at:Date.now(), count:added, groups:state.groups.filter(g => !groupsBefore.has(g.id)).map(g => g.id) };
+      flush(); render();
+    }
+    busy(-1);
+  }
+  checkBackup(); askPersist(); checkSpace(true);
+  const s = n => n === 1 ? '' : 's';
+  toast(full ? `Storage is full: added ${added} file${s(added)}, ${full} not added. Export a backup (⋯ → Export board) and remove large files to make room.`
+    : `Added ${added} file${s(added)}` + (dup ? ` · ${dup} duplicate` : '') + (failed ? ` · ${failed} couldn't be read` : ''));
+}
+// What was dropped: files and whole folders. Must be called inside the drop handler, before any await,
+// because the browser empties the drop data afterwards. Returns a function that walks the folders.
+function dropEntries(dt){
+  const roots = [...(dt.items || [])].filter(i => i.kind === 'file').map(i => i.webkitGetAsEntry ? i.webkitGetAsEntry() : null);
+  const files = [...dt.files];
+  return async () => {
+    if (!roots.length || roots.some(r => !r)) return files.map(f => ({ file:f, path:f.name, top:true }));
+    const out = [];
+    const walk = async (en, pre) => {
+      if (/^\./.test(en.name) || en.name === '__MACOSX') return;
+      if (en.isFile){ const f = await new Promise((res, rej) => en.file(res, rej)).catch(() => null); if (f) out.push({ file:f, path:pre + f.name, top:!pre }); return; }
+      if (!en.isDirectory) return;
+      const reader = en.createReader(), kids = [];
+      for (;;){ const b = await new Promise((res, rej) => reader.readEntries(res, rej)).catch(() => []); if (!b.length) break; kids.push(...b); }
+      for (const k of kids) await walk(k, pre + en.name + '/');
+    };
+    for (const r of roots) await walk(r, '');
+    return out;
+  };
+}
+// Loose list files (not inside a dropped folder) ask once per drop: import the links inside, or keep the file.
+async function dropFiles(entries, gid){
+  const lists = entries.filter(x => x.top && LISTISH.test(x.file.name));
+  let rest = entries;
+  if (lists.length){
+    const ans = await askDrop(lists.map(x => x.file.name));
+    if (ans !== 'keep') rest = entries.filter(x => !lists.includes(x));
+    if (ans === 'links') for (const x of lists) await importFile(x.file, gid);
+  }
+  if (rest.length) await addFiles(rest, gid);
+}
+function askDrop(names){
+  const d = $('dlgDrop'), one = names.length === 1;
+  $('dropMsg').textContent = (one ? `"${names[0]}" is a list file.` : `${names.length} list files: ${names.slice(0, 3).join(', ')}${names.length > 3 ? '…' : ''}.`)
+    + ` Add the links inside ${one ? 'it' : 'them'} as tiles, or keep the file${one ? '' : 's'} on the board?`;
+  return new Promise(res => {
+    const fin = v => { d.onclose = null; $('dropLinks').onclick = $('dropKeep').onclick = null; if (d.open) d.close(); res(v); };
+    $('dropLinks').onclick = () => fin('links'); $('dropKeep').onclick = () => fin('keep');
+    d.onclose = () => fin(null);
+    d.showModal();
+  });
+}
+
+// ---------- file tiles on the board ----------
+function fileCard(t){
+  const f = t.file;
+  return `<div class="fcard" data-fid="${esc(f.id)}" style="--h:${hue(extOf(f.name) || 'file')}"><div class="fic">${fileIcon(f.name)}</div><div class="fn">${esc(f.name)}</div><div class="fs">${esc(fmtSize(f.size))}</div>`
+    + (f.hasThumb ? '<img class="fthumb" alt="">' : '') + (fileKind(f.name) === 'video' ? '<span class="play">▶</span>' : '') + '</div>';
+}
+const isPhoto = t => !!t && isFile(t) && fileKind(t.file.name) === 'image';
+// Thumbnails load on demand: any .fcard added to the page gets its picture (or the "missing" note) filled in.
+const fcache = new Map(); // file id → Promise<{ thumb:url } | { missing:true }>
+function fileState(id){
+  let p = fcache.get(id);
+  if (!p){ p = fileRecord(id).then(r => r ? { thumb:r.thumb ? URL.createObjectURL(r.thumb) : null } : { missing:true }, () => ({ missing:true })); fcache.set(id, p); }
+  return p;
+}
+function dropCache(ids){
+  for (const id of ids || [...fcache.keys()]){ const p = fcache.get(id); if (!p) continue; fcache.delete(id); p.then(s => { if (s.thumb) URL.revokeObjectURL(s.thumb); }); }
+}
+let thumbsQueued = false;
+function fillThumbs(){
+  thumbsQueued = false;
+  for (const el of document.querySelectorAll('.fcard[data-fid]:not([data-ld])')){
+    el.dataset.ld = '1';
+    fileState(el.dataset.fid).then(s => {
+      const im = el.querySelector('img.fthumb');
+      if (s.missing){ el.classList.add('missing'); el.querySelector('.fs').textContent = 'File missing on this device'; if (im) im.remove(); }
+      else if (s.thumb && im) im.src = s.thumb;
+    });
+  }
+}
+new MutationObserver(() => { if (!thumbsQueued){ thumbsQueued = true; queueMicrotask(fillThumbs); } }).observe(document.body, { childList:true, subtree:true });
+
+// ---------- file viewers (full-screen preview) ----------
+let pvShown = null, pvObj = null; // the file tile whose viewer is showing, and its object URL
+function revokePv(){ if (pvObj){ URL.revokeObjectURL(pvObj); pvObj = null; } }
+function typedUrl(blob, type){ revokePv(); return pvObj = URL.createObjectURL(new Blob([blob], { type })); }
+async function downloadFile(t){
+  const r = await fileRecord(t.file.id).catch(() => null);
+  if (!r){ toast('This file is missing on this device'); return; }
+  // typed as plain bytes so the browser always saves it and never shows it as a page
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.blob], { type:'application/octet-stream' })); a.download = t.file.name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function openPdfTab(blob){
+  const u = URL.createObjectURL(new Blob([blob], { type:'application/pdf' }));
+  if (!window.open(u, '_blank')) toast('Your browser blocked the new tab: use Download instead');
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+async function tableRows(blob, name){
+  const rows = extOf(name) === 'xlsx' ? (await xlsxSheet(await unzip(blob))).rows : (await blob.text()).split(/\r?\n/).filter(l => l.trim()).map(parseCSVLine);
+  return { rows:rows.slice(0, 500), more:rows.length > 500 };
+}
+async function fileView(t){
+  const big = $('pvBig'), f = t.file, k = fileKind(f.name), id = t.id, stale = () => pvId !== id || pvShown !== id;
+  revokePv();
+  big.innerHTML = `<div class="fview"><div class="hint">Opening ${esc(f.name)}…</div></div>`;
+  const rec = await fileRecord(f.id).catch(() => null);
+  if (stale()) return;
+  const w = document.createElement('div'); w.className = 'fview';
+  const info = `<div class="fic">${fileIcon(f.name)}</div><div class="fn">${esc(f.name)}</div><div>${esc(fmtSize(f.size))} · ${esc(f.type)}</div>`;
+  const other = note => { w.className = 'fview fother'; w.innerHTML = info + (note ? `<div class="hint">${note}</div>` : '') + '<button class="primary" data-dl>⤓ Download</button>'; w.querySelector('[data-dl]').onclick = () => downloadFile(t); };
+  try {
+    if (!rec){ other(); w.classList.add('fmissing'); w.innerHTML = info + '<div class="hint">File missing on this device. Restore a backup that has it, or remove this tile.</div>'; }
+    else if (k === 'image'){
+      let blob = rec.blob, type = f.type;
+      if (extOf(f.name) === 'svg'){ blob = (await rasterize(rec.blob, f.name, 2400)).thumb; type = blob && blob.type; }
+      if (stale()) return;
+      w.classList.add('tight'); w.innerHTML = '<div class="pzoom"><img class="photo" alt="" draggable="false"></div>';
+      const img = w.querySelector('img'); img.src = typedUrl(blob, type);
+      zoomable(w.firstChild, img, d => stepPreview(d));
+    }
+    else if (k === 'video' && document.createElement('video').canPlayType(f.type)){
+      w.classList.add('tight');
+      const v = document.createElement('video'); v.className = 'fvid'; v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata';
+      v.src = typedUrl(rec.blob, f.type); w.append(v);
+    }
+    else if (k === 'pdf'){
+      // the only file ever shown as a document: always typed as a PDF, never as a page that could run script
+      w.classList.add('tight');
+      w.innerHTML = `<iframe class="pdf" title="${esc(f.name)}"></iframe><div class="row" style="padding:8px"><span class="hint">Only one page, or nothing, showing?</span><button id="pvPdfTab">↗ Open in new tab</button><button data-dl>⤓ Download</button></div>`;
+      w.querySelector('iframe').src = typedUrl(rec.blob, 'application/pdf');
+      w.querySelector('#pvPdfTab').onclick = () => openPdfTab(rec.blob);
+      w.querySelector('[data-dl]').onclick = () => downloadFile(t);
+    }
+    else if (k === 'table'){
+      const { rows, more } = await tableRows(rec.blob, f.name);
+      if (stale()) return;
+      const cols = Math.min(60, Math.max(0, ...rows.map(r => r.length)));
+      const cells = (r, tag) => Array.from({ length:cols }, (_, i) => `<${tag}>${esc(r[i] == null ? '' : r[i])}</${tag}>`).join('');
+      w.classList.add('tight');
+      w.innerHTML = rows.length ? `<div class="ftwrap"><table class="ftable"><thead><tr>${cells(rows[0], 'th')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${cells(r, 'td')}</tr>`).join('')}</tbody></table></div>`
+        + (more ? '<div class="hint" style="padding:6px">Showing the first 500 rows.</div>' : '') : '<div class="hint">This sheet is empty.</div>';
+    }
+    else if (k === 'text'){
+      const MAX = 2e6; let text = await rec.blob.slice(0, MAX).text();
+      if (stale()) return;
+      if (extOf(f.name) === 'json') try { text = JSON.stringify(JSON.parse(text), null, 2); } catch(e){}
+      w.classList.add('tight'); const pre = document.createElement('pre'); pre.className = 'ftext';
+      pre.textContent = text + (rec.blob.size > MAX ? '\n\n… showing the first 2 MB' : ''); w.append(pre); // HTML shows as its source, never as a page
+    }
+    else other(k === 'video' ? 'This browser can\'t play this video.' : '');
+  } catch(e){ other(`Couldn't open this file: ${esc(e.message || e.name)}`); }
+  if (stale()) return;
+  big.innerHTML = ''; big.append(w);
+}
+// Photo viewer: wheel or pinch to zoom, drag to pan, double-click or double-tap to fit; a sideways swipe (not zoomed) steps.
+function zoomable(box, img, onSwipe){
+  let s = 1, x = 0, y = 0, pinch = null, pan = null, lastTap = 0, lastAt = null;
+  const pts = new Map();
+  const apply = () => {
+    if (s <= 1.001){ s = 1; x = y = 0; }
+    else { const W = box.clientWidth, H = box.clientHeight; x = Math.min(0, Math.max(W - W*s, x)); y = Math.min(0, Math.max(H - H*s, y)); }
+    img.style.transform = s === 1 ? '' : `translate(${x}px,${y}px) scale(${s})`; box.classList.toggle('zoomed', s > 1);
+  };
+  const zoomAt = (ns, px, py) => { ns = Math.min(8, Math.max(1, ns)); x = px - (px - x) * ns / s; y = py - (py - y) * ns / s; s = ns; apply(); };
+  const local = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  box.addEventListener('wheel', e => { e.preventDefault(); const [px, py] = local(e); zoomAt(s * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.002)), px, py); }, { passive:false });
+  box.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    try { box.setPointerCapture(e.pointerId); } catch(_){}
+    pts.set(e.pointerId, local(e));
+    if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = { d:Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, s }; pan = null; }
+    else if (pts.size === 1) pan = { sx:e.clientX, sy:e.clientY, x, y, moved:false };
+  });
+  box.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, local(e));
+    if (pinch && pts.size === 2){ const [a, b] = [...pts.values()]; zoomAt(pinch.s * Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch.d, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); return; }
+    if (!pan) return;
+    const dx = e.clientX - pan.sx, dy = e.clientY - pan.sy;
+    if (Math.hypot(dx, dy) > 6) pan.moved = true;
+    if (s > 1){ x = pan.x + dx; y = pan.y + dy; apply(); }
+  });
+  const up = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pinch){ if (pts.size < 2) pinch = null; pan = null; return; }
+    const p = pan; pan = null;
+    if (!p || e.type === 'pointercancel') return;
+    const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
+    if (s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5){ onSwipe(dx < 0 ? 1 : -1); return; }
+    if (p.moved) return;
+    const now = performance.now(), at = local(e);
+    if (now - lastTap < 350 && lastAt && Math.hypot(at[0] - lastAt[0], at[1] - lastAt[1]) < 30){ lastTap = 0; if (s > 1){ s = 1; apply(); } else zoomAt(2.5, at[0], at[1]); }
+    else { lastTap = now; lastAt = at; }
+  };
+  box.addEventListener('pointerup', up); box.addEventListener('pointercancel', up);
+}
+
+// ---------- removing files ----------
+// The ✕ on a file tile (and Remove in the preview) keeps the bytes for a short "Undo" time first.
+const pendingGone = new Map(); // file id → { timer, board }
+const UNDO_MS = () => +window.__mpUndoMs || 10000;
+function forgetFiles(fids, board = boardId){
+  if (board === boardId){ const used = new Set(Object.values(state.tiles).filter(isFile).map(t => t.file.id)); fids = fids.filter(id => !used.has(id)); dropCache(fids); }
+  return fsDel(fids, board).catch(() => {});
+}
+function laterForget(t, gid, at){
+  const board = boardId, fid = t.file.id;
+  const timer = setTimeout(() => { pendingGone.delete(fid); forgetFiles([fid], board); }, UNDO_MS());
+  pendingGone.set(fid, { timer, board });
+  toastAction(`Removed "${label(t)}"`, 'Undo', () => {
+    const p = pendingGone.get(fid); if (!p || boardId !== board || state.tiles[t.id]) return;
+    clearTimeout(p.timer); pendingGone.delete(fid);
+    state.tiles[t.id] = t;
+    const g = state.groups.find(x => x.id === gid) || state.groups.find(x => x.id === UNGROUPED);
+    g.tileIds.splice(at >= 0 ? Math.min(at, g.tileIds.length) : g.tileIds.length, 0, t.id);
+    save(); render();
+  }, UNDO_MS());
+}
+function finishRemovals(){ for (const [fid, p] of pendingGone){ clearTimeout(p.timer); forgetFiles([fid], p.board); } pendingGone.clear(); }
+// Files stored for this board that no tile uses (left by a crash between storing a file and saving the board).
+// Never runs when the board couldn't be read, saving is paused, an upload is running, or for files under 10 minutes old.
+async function sweepOrphans(){
+  if (unreadable != null || savePaused || uploading) return;
+  const board = boardId; let keys;
+  try { keys = await fsKeys(board); } catch(e){ return; }
+  if (board !== boardId || unreadable != null || savePaused || uploading) return;
+  const used = new Set(Object.values(state.tiles).filter(isFile).map(t => t.file.id)), old = Date.now() - 600000;
+  const gone = keys.filter(k => !used.has(k.id) && !pendingGone.has(k.id) && k.at < old).map(k => k.id);
+  if (gone.length) fsDel(gone, board).catch(() => {});
+}
+function checkSpace(afterUpload){
+  if (afterUpload && iOS && navigator.storage && navigator.storage.persisted){
+    navigator.storage.persisted().then(p => setWarn('persist', p ? '' : 'On iPhone, Safari can clear the files of sites you haven\'t opened for a while. Add Mosaic Peek to your Home Screen (Share → Add to Home Screen) and export a backup now and then. <button data-act="export">Export now</button>')).catch(() => {});
+  }
+  if (!(navigator.storage && navigator.storage.estimate)) return;
+  navigator.storage.estimate().then(({ usage, quota }) => {
+    const p = quota ? usage / quota : 0;
+    setWarn('space', p > 0.8 ? `Storage on this device is ${Math.round(p * 100)}% full. <button data-act="export">Export a backup</button> and remove large files to make room.` : '');
+  }).catch(() => {});
+}
+
+// ---------- zip (backup files and .xlsx) ----------
+// Writes files as stored entries (photos and video are already compressed). Built from header bytes plus the
+// stored blobs, so a large video is never copied into memory. Zip64 records once sizes or offsets pass 4 GB.
+function zipBlob(entries){
+  const LIM = window.__mpZip64 ? 0 : 0xFFFFFFFF, enc = new TextEncoder(), parts = [], cds = [], d = new Date();
+  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  let off = 0;
+  for (const e of entries){
+    const name = enc.encode(e.name), size = e.blob.size, big = size >= LIM, bigOff = off >= LIM, ver = big || bigOff ? 45 : 20;
+    const h = new DataView(new ArrayBuffer(30 + name.length + (big ? 20 : 0)));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, ver, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, e.crc >>> 0, true);
+    h.setUint32(18, big ? 0xFFFFFFFF : size, true); h.setUint32(22, big ? 0xFFFFFFFF : size, true);
+    h.setUint16(26, name.length, true); h.setUint16(28, big ? 20 : 0, true); new Uint8Array(h.buffer).set(name, 30);
+    if (big){ const q = 30 + name.length; h.setUint16(q, 1, true); h.setUint16(q + 2, 16, true); h.setBigUint64(q + 4, BigInt(size), true); h.setBigUint64(q + 12, BigInt(size), true); }
+    parts.push(h.buffer, e.blob);
+    const xs = (big ? 16 : 0) + (bigOff ? 8 : 0), c = new DataView(new ArrayBuffer(46 + name.length + (xs ? 4 + xs : 0)));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, ver, true); c.setUint16(6, ver, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, e.crc >>> 0, true);
+    c.setUint32(20, big ? 0xFFFFFFFF : size, true); c.setUint32(24, big ? 0xFFFFFFFF : size, true); c.setUint16(28, name.length, true);
+    c.setUint16(30, xs ? 4 + xs : 0, true); c.setUint32(42, bigOff ? 0xFFFFFFFF : off, true); new Uint8Array(c.buffer).set(name, 46);
+    if (xs){ let q = 46 + name.length; c.setUint16(q, 1, true); c.setUint16(q + 2, xs, true); q += 4;
+      if (big){ c.setBigUint64(q, BigInt(size), true); c.setBigUint64(q + 8, BigInt(size), true); q += 16; }
+      if (bigOff) c.setBigUint64(q, BigInt(off), true); }
+    cds.push(c.buffer);
+    off += h.byteLength + size;
+  }
+  const cdSize = cds.reduce((n, b) => n + b.byteLength, 0), n = entries.length, z64 = n >= 0xFFFF || off >= LIM || cdSize >= LIM;
+  const tail = [];
+  if (z64){
+    const z = new DataView(new ArrayBuffer(56)); z.setUint32(0, 0x06064b50, true); z.setBigUint64(4, 44n, true); z.setUint16(12, 45, true); z.setUint16(14, 45, true);
+    z.setBigUint64(24, BigInt(n), true); z.setBigUint64(32, BigInt(n), true); z.setBigUint64(40, BigInt(cdSize), true); z.setBigUint64(48, BigInt(off), true);
+    const l = new DataView(new ArrayBuffer(20)); l.setUint32(0, 0x07064b50, true); l.setBigUint64(8, BigInt(off + cdSize), true); l.setUint32(16, 1, true);
+    tail.push(z.buffer, l.buffer);
+  }
+  const end = new DataView(new ArrayBuffer(22)); end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, z64 ? 0xFFFF : n, true); end.setUint16(10, z64 ? 0xFFFF : n, true);
+  end.setUint32(12, z64 ? 0xFFFFFFFF : cdSize, true); end.setUint32(16, z64 ? 0xFFFFFFFF : off, true);
+  return new Blob([...parts, ...cds, ...tail, end.buffer], { type:'application/zip' });
+}
+// Reads a zip's directory. Returns Map name → { size, blob() } for stored or deflated entries (encrypted ones are left out).
+async function unzip(blob){
+  const u8 = async (a, b) => new Uint8Array(await blob.slice(a, b).arrayBuffer());
+  const tail = await u8(Math.max(0, blob.size - 65557), blob.size), dv = new DataView(tail.buffer);
+  let e = -1; for (let i = tail.length - 22; i >= 0; i--) if (dv.getUint32(i, true) === 0x06054b50){ e = i; break; }
+  if (e < 0) throw new Error('not a zip file');
+  let count = dv.getUint16(e + 10, true), cdSize = dv.getUint32(e + 12, true), cdOff = dv.getUint32(e + 16, true);
+  if ((count === 0xFFFF || cdSize === 0xFFFFFFFF || cdOff === 0xFFFFFFFF) && e >= 20 && dv.getUint32(e - 20, true) === 0x07064b50){
+    const at = Number(dv.getBigUint64(e - 12, true)), z = new DataView((await u8(at, at + 56)).buffer);
+    if (z.byteLength < 56 || z.getUint32(0, true) !== 0x06064b50) throw new Error('broken zip64 record');
+    count = Number(z.getBigUint64(32, true)); cdSize = Number(z.getBigUint64(40, true)); cdOff = Number(z.getBigUint64(48, true));
+  }
+  if (cdOff + cdSize > blob.size) throw new Error('broken zip file');
+  const cd = await u8(cdOff, cdOff + cdSize), c = new DataView(cd.buffer), dec = new TextDecoder(), out = new Map();
+  for (let p = 0, i = 0; i < count && p + 46 <= cd.length && c.getUint32(p, true) === 0x02014b50; i++){
+    const flags = c.getUint16(p + 8, true), method = c.getUint16(p + 10, true);
+    let csize = c.getUint32(p + 20, true), usize = c.getUint32(p + 24, true), lho = c.getUint32(p + 42, true);
+    const nl = c.getUint16(p + 28, true), xl = c.getUint16(p + 30, true), cl = c.getUint16(p + 32, true);
+    const name = dec.decode(cd.subarray(p + 46, p + 46 + nl));
+    for (let x = p + 46 + nl, end = x + xl; x + 4 <= end;){
+      const id = c.getUint16(x, true), sz = c.getUint16(x + 2, true);
+      if (id === 1){ let q = x + 4;
+        if (usize === 0xFFFFFFFF){ usize = Number(c.getBigUint64(q, true)); q += 8; }
+        if (csize === 0xFFFFFFFF){ csize = Number(c.getBigUint64(q, true)); q += 8; }
+        if (lho === 0xFFFFFFFF) lho = Number(c.getBigUint64(q, true)); }
+      x += 4 + sz;
+    }
+    p += 46 + nl + xl + cl;
+    if (flags & 1 || name.endsWith('/')) continue;
+    out.set(name, { size:usize, blob: async () => {
+      const lh = new DataView((await u8(lho, lho + 30)).buffer);
+      if (lh.byteLength < 30 || lh.getUint32(0, true) !== 0x04034b50) throw new Error('broken zip entry');
+      const start = lho + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), raw = blob.slice(start, start + csize);
+      if (method === 0) return raw;
+      if (method === 8) return new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+      throw new Error('unsupported compression');
+    } });
+  }
+  return out;
+}
+// The first sheet of an Excel .xlsx: { rows: string[][], links: Map "row:col" → hyperlink }.
+const RNS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const xmlDoc = t => new DOMParser().parseFromString(t || '<x/>', 'application/xml');
+const tagsIn = (node, name) => [...node.getElementsByTagNameNS('*', name)];
+const rid = el => el.getAttribute('r:id') || el.getAttributeNS(RNS, 'id');
+async function zipText(z, name){ const en = z.get(name); return en ? (await en.blob()).text() : ''; }
+async function relsOf(z, name){ const m = new Map(); for (const r of tagsIn(xmlDoc(await zipText(z, name)), 'Relationship')) m.set(r.getAttribute('Id'), r.getAttribute('Target') || ''); return m; }
+async function xlsxSheet(z){
+  const first = tagsIn(xmlDoc(await zipText(z, 'xl/workbook.xml')), 'sheet')[0];
+  const target = first && (await relsOf(z, 'xl/_rels/workbook.xml.rels')).get(rid(first));
+  let path = target ? (target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '')) : '';
+  if (!z.has(path)) path = [...z.keys()].filter(n => /^xl\/worksheets\/[^/]+\.xml$/.test(n)).sort()[0];
+  if (!path) throw new Error('no sheet found');
+  const shared = tagsIn(xmlDoc(await zipText(z, 'xl/sharedStrings.xml')), 'si').map(si => tagsIn(si, 't').map(t => t.textContent).join(''));
+  const col = ref => { let n = 0; for (const ch of ((ref || '').match(/^[A-Z]+/i) || [''])[0].toUpperCase()) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; };
+  const sheet = xmlDoc(await zipText(z, path)), rows = [];
+  let ri = -1;
+  for (const row of tagsIn(sheet, 'row')){
+    const r = +row.getAttribute('r'); ri = r > 0 ? r - 1 : ri + 1; if (ri >= 5000) break;
+    const vals = [];
+    for (const c of tagsIn(row, 'c')){
+      const ci = c.getAttribute('r') ? col(c.getAttribute('r')) : vals.length; if (ci < 0 || ci >= 200) continue;
+      const t = c.getAttribute('t'), v = (tagsIn(c, 'v')[0] || {}).textContent || '';
+      vals[ci] = t === 's' ? (shared[+v] || '') : t === 'inlineStr' ? tagsIn(c, 't').map(x => x.textContent).join('') : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
+    }
+    rows[ri] = Array.from(vals, x => x || '');
+  }
+  const links = new Map(), srels = await relsOf(z, path.replace(/([^/]+)$/, '_rels/$1.rels'));
+  for (const h of tagsIn(sheet, 'hyperlink')){
+    const url = srels.get(rid(h)), m = (h.getAttribute('ref') || '').match(/^([A-Z]+)(\d+)/i);
+    if (url && m) links.set(`${+m[2] - 1}:${col(m[1])}`, url);
+  }
+  return { rows:Array.from(rows, r => r || []), links };
+}
+// Sheet rows → link items: named columns when the first row has a url column, else every link cell (hyperlinks too).
+function itemsFromRows(rows, links){
+  if (!rows.length) return [];
+  const head = rows[0].map(h => String(h).trim().toLowerCase()), ui = head.findIndex(h => URL_COLS.includes(h));
+  const find = names => head.findIndex(h => names.includes(h));
+  if (ui >= 0){
+    const ti = find(['title','name']), ni = find(['note','notes','description','desc']), gi = find(['group','folder','category','list','tag']);
+    return rows.slice(1).map((r, i) => { const v = k => k >= 0 ? String(r[k] || '').trim() : ''; return { url:links.get(`${i + 1}:${ui}`) || v(ui), title:v(ti), note:v(ni), group:v(gi) }; }).filter(it => it.url || it.title);
+  }
+  const out = [];
+  rows.forEach((r, ri) => {
+    const lim = Math.max(r.length, ...[...links.keys()].filter(k => k.startsWith(ri + ':')).map(k => +k.split(':')[1] + 1));
+    for (let c = 0; c < lim; c++){
+      const hl = links.get(`${ri}:${c}`), cell = String(r[c] || '').trim(), url = hl || (normalize(cell) ? cell : '');
+      if (!url) continue;
+      out.push({ url, title:hl && cell && !normalize(cell) ? cell : (r.find((v, j) => j !== c && String(v).trim() && !normalize(v)) || '') });
+    }
+  });
+  return out;
+}
+function fromUrlFile(text, name){ const m = text.match(/^\s*URL\s*=\s*(\S.*?)\s*$/mi); return m ? [{ url:m[1], title:name.replace(/\.url$/i, '') }] : []; }
+function fromWebloc(text, name){
+  const m = text.match(/<key>\s*URL\s*<\/key>\s*<string>([^<]*)<\/string>/i);
+  let url = m ? m[1].trim().replace(/&(amp|lt|gt|quot|apos|#\d+);/g, (x, k) => ({ amp:'&', lt:'<', gt:'>', quot:'"', apos:"'" }[k] || String.fromCharCode(+k.slice(1)))) : '';
+  if (!url){ const b = text.match(/https?:\/\/[\x21-\x7e]+/); url = b ? b[0] : ''; } // binary plist
+  return url ? [{ url, title:name.replace(/\.webloc$/i, '') }] : [];
+}
+
+// ---------- backup: export and restore ----------
+const zipName = n => baseName(n).replace(/[\u0000-\u001f"*:<>?|]/g, '_').slice(0, 120) || 'file';
+async function exportBoard(){
+  const json = JSON.stringify({ ...state, boardName:boardName(), exportedAt:new Date().toISOString() }, null, 2);
+  const slug = boardName().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'board';
+  const fts = Object.values(state.tiles).filter(isFile);
+  let blob, missing = 0;
+  if (!fts.length) blob = new Blob([json], { type:'application/json' }); // boards without files export exactly as before
+  else {
+    progress('Preparing the backup…');
+    const bj = new TextEncoder().encode(json), entries = [{ name:'board.json', blob:new Blob([bj]), crc:crc32(bj) }], seen = new Set();
+    for (const t of fts){
+      if (seen.has(t.file.id)) continue; seen.add(t.file.id);
+      const rec = await fileRecord(t.file.id).catch(() => null);
+      if (!rec){ missing++; continue; }
+      const crc = t.file.crc && rec.blob.size === t.file.size ? t.file.crc : await crcOf(rec.blob);
+      entries.push({ name:`files/${t.file.id}/${zipName(t.file.name)}`, blob:rec.blob, crc });
+    }
+    blob = zipBlob(entries);
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `mosaic-peek-${slug}-${new Date().toISOString().slice(0,10)}.${fts.length ? 'zip' : 'json'}`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  const ex = readJSON(EXPORTS, {}); ex[boardId] = Date.now(); writeJSON(EXPORTS, ex); checkBackup();
+  if (fts.length) toast(missing ? `Backup saved, but ${missing} file${missing === 1 ? ' was' : 's were'} already missing on this device and ${missing === 1 ? 'is' : 'are'} not in it.` : `Backup saved with ${fts.length} file${fts.length === 1 ? '' : 's'}.`);
+}
+const confirmReplace = () => !Object.keys(state.tiles).length || confirm(`Replace the board "${boardName()}" with this file?\n\nTo keep both: Cancel, pick "+ New empty board" from the board list, then restore again.`);
+// Swaps in a restored board; stored files the new board doesn't use are freed.
+function replaceState(next, msg){
   closePreview(false);
-  state = sanitize({ version:2, groups:s.groups, tiles:s.tiles }); save(); render(); queuePeeks(); checkBackup(); toast('Board restored');
+  const old = Object.values(state.tiles).filter(isFile).map(t => t.file.id);
+  state = next; finishRemovals(); forgetFiles(old);
+  save(); render(); queuePeeks(); checkBackup(); toast(msg || 'Board restored');
+}
+async function restoreZip(f){
+  const z = await unzip(f);
+  const key = [...z.keys()].filter(n => /(^|\/)board\.json$/.test(n) && n.split('/').length <= 2).sort((a, b) => a.length - b.length)[0];
+  if (!key) throw new Error('no board.json inside');
+  if (z.get(key).size > 50e6) throw new Error('board.json is too large');
+  const s = JSON.parse(await (await z.get(key).blob()).text());
+  if (!s || !s.groups || !s.tiles) throw new Error('missing groups/tiles');
+  if (!confirmReplace()) return;
+  const prefix = key.slice(0, -'board.json'.length), byId = new Map();
+  for (const nm of z.keys()){ const m = nm.startsWith(prefix) && nm.slice(prefix.length).match(/^files\/([A-Za-z0-9_-]{1,40})\/[^/]+$/); if (m && !byId.has(m[1])) byId.set(m[1], z.get(nm)); }
+  const next = sanitize({ version:2, groups:s.groups, tiles:s.tiles }), board = boardId, fts = Object.values(next.tiles).filter(isFile), made = new Map();
+  let n = 0, lost = 0, full = false;
+  busy(1);
+  try {
+    for (const t of fts){
+      if (boardId !== board) return;
+      progress(`Restoring file ${++n} of ${fts.length}…`);
+      if (made.has(t.file.id)){ t.file = made.get(t.file.id); continue; }
+      const en = byId.get(t.file.id);
+      if (!en || full){ lost++; continue; }
+      try {
+        const blob = await en.blob(), fid = uid(), info = await storeFile(fid, blob, t.file.name, board); // fresh ids: never collides with files already here
+        made.set(t.file.id, t.file = { ...t.file, id:fid, size:blob.size, ...info });
+      } catch(e){ if (isQuota(e)) full = true; lost++; }
+    }
+  } finally { busy(-1); }
+  if (boardId !== board) return;
+  replaceState(next, full ? `Board restored, but storage filled up: ${lost} file${lost === 1 ? '' : 's'} not restored.` : lost ? `Board restored · ${lost} file${lost === 1 ? '' : 's'} not in the backup` : 'Board restored');
 }
 
 // ---------- peeks (Microlink, then thum.io) ----------
 const queue = []; let active = 0; let limitedUntil = 0;
 function queuePeeks(retry=false){
   for (const t of Object.values(state.tiles)){
-    if (isNote(t) || isPrivate(t)) continue;
+    if (!isWeb(t) || isPrivate(t)) continue;
     if (t.peek === 'none' || (retry && (t.peek==='fail'||t.peek==='limited'))) { if (!queue.includes(t.id)) { queue.push(t.id); t.peek='queued'; } }
   }
   if (retry) limitedUntil = 0;
@@ -582,7 +1261,7 @@ function pump(){
       while (queue.length){ const t = state.tiles[queue.shift()]; if (t && !isPrivate(t)){ useThumio(t); refreshTile(t.id); } }
       save(); updateStats(); return;
     }
-    const id = queue.shift(); const t = state.tiles[id]; if (!t || isNote(t)) continue;
+    const id = queue.shift(); const t = state.tiles[id]; if (!t || !isWeb(t)) continue;
     if (isPrivate(t)){ t.peek = 'none'; continue; }
     active++; fetchPeek(t).finally(()=>{ active--; save(); refreshTile(id); updateStats(); pump(); });
   }
@@ -671,7 +1350,7 @@ function groupEl(g){
 function matches(t){
   if (favOnly && !t.fav) return false;
   if (!filter) return true;
-  return ((t.url||'')+' '+label(t)+' '+(t.note||'')).toLowerCase().includes(filter);
+  return ((t.url||'')+' '+label(t)+' '+(t.note||'')+(isFile(t) ? ' '+t.file.name : '')).toLowerCase().includes(filter);
 }
 const visibleIds = g => g.tileIds.filter(id => state.tiles[id] && matches(state.tiles[id]));
 function btn(label, fn){ const b=document.createElement('button'); b.textContent=label; b.onclick=e=>{e.stopPropagation(); fn();}; return b; }
@@ -686,8 +1365,9 @@ function moveGroup(id, dir){
   [state.groups[i], state.groups[j]] = [state.groups[j], state.groups[i]]; save(); render();
 }
 function icon(t, size){
-  if (!isNote(t) && isPrivate(t)) return '<span class="ic">🔒</span>';
-  if (!isNote(t)) return `<img alt="" src="${FAVICON(host(t.url))}"${size?` width="${size}" height="${size}"`:''}>`;
+  if (isFile(t)) return `<span class="ic">${fileIcon(t.file.name)}</span>`;
+  if (isWeb(t) && isPrivate(t)) return '<span class="ic">🔒</span>';
+  if (isWeb(t)) return `<img alt="" src="${FAVICON(host(t.url))}"${size?` width="${size}" height="${size}"`:''}>`;
   return `<span class="ic">${t.url ? '🔗' : '📝'}</span>`;
 }
 // ---------- tree view ----------
@@ -695,7 +1375,7 @@ function icon(t, size){
 function treeBody(g){
   const wrap = document.createElement('div'); wrap.className='trows';
   const ids = visibleIds(g);
-  const siteKey = id => isNote(state.tiles[id]) ? '\u0000'+id : host(state.tiles[id].url);
+  const siteKey = id => !isWeb(state.tiles[id]) ? '\u0000'+id : host(state.tiles[id].url);
   const bySite = new Map();
   for (const id of ids){ const h = siteKey(id); if (!bySite.has(h)) bySite.set(h, []); bySite.get(h).push(id); }
   const done = new Set();
@@ -716,7 +1396,8 @@ function treeBody(g){
 function treeRow(t, nested){
   const el = document.createElement('div'); el.className = 'trow' + (nested?' nested':'') + (t.done?' done':''); el.draggable=true; el.dataset.id=t.id; el.title=t.url||label(t);
   let where = '';
-  if (isNote(t)) where = t.url || (t.note||'').split('\n')[0];
+  if (isFile(t)) where = `${t.file.name} · ${fmtSize(t.file.size)}`;
+  else if (isNote(t)) where = t.url || (t.note||'').split('\n')[0];
   else { let path = ''; try { const u = new URL(t.url); path = (u.pathname + u.search).replace(/^\/$/,''); } catch(e){} where = host(t.url)+path; }
   const lab = label(t);
   el.innerHTML = `${icon(t)}<span class="t">${esc(lab)}</span>${t.fav?'<span class="s">★</span>':''}<span class="d">${lab===where?'':esc(where)}</span><span class="acts"></span>`;
@@ -739,6 +1420,7 @@ function noteCard(t){
   return `<div class="note" style="--h:${hue(label(t))}"><div class="nk">${t.url ? '🔗 '+esc(t.url.split(':')[0]) : '📝 note'}${t.done?' · done':''}</div><div class="nt">${esc(label(t))}</div>${sub?`<div class="nb">${esc(sub)}</div>`:''}</div>`;
 }
 function peekInner(t){
+  if (isFile(t)) return fileCard(t);
   if (isNote(t)) return noteCard(t);
   if (isPrivate(t)) return `<div class="ph" style="--h:${hue(host(t.url))}"><div class="lt">${esc(host(t.url).charAt(0).toUpperCase())}</div><div class="dom">${esc(host(t.url))}</div><div class="st">🔒 private: no preview</div></div>`;
   if (t.peek==='ok' && t.shot) return `<img class="shot" loading="lazy" alt="" src="${esc(t.shot)}" data-shot="${esc(t.id)}">`;
@@ -747,7 +1429,7 @@ function peekInner(t){
 }
 function tileEl(t){
   const el = document.createElement('div'); el.className='tile' + (t.done?' done':''); el.draggable=true; el.dataset.id=t.id; el.title=t.url||label(t);
-  const sub = isNote(t) ? (t.url ? linkName(t.url) : 'note') : host(t.url);
+  const sub = isFile(t) ? fmtSize(t.file.size) : isNote(t) ? (t.url ? linkName(t.url) : 'note') : host(t.url);
   el.innerHTML = `<div class="peek">${peekInner(t)}<div class="badge">${t.fav?'<span class="s">★</span>':''}${t.done?'<span class="k">✓</span>':''}</div></div>
     <div class="meta">${icon(t)}<div style="min-width:0;flex:1"><div class="t">${esc(label(t))}</div><div class="d">${esc(sub)}</div></div></div>
     <div class="acts"></div>`;
@@ -755,7 +1437,7 @@ function tileEl(t){
   const fav = btn(t.fav?'★':'☆', () => { t.fav = !t.fav; save(); render(); }); fav.title = t.fav ? 'Unfavourite' : 'Favourite';
   acts.append(fav);
   if (t.url){ const o = btn('↗', () => openTile(t.id)); o.title='Open in new tab'; acts.append(o); }
-  if (!isNote(t)){ const r = btn('↻', () => { t.peek='none'; t.shot=''; queuePeeks(); }); r.title='Re-capture preview'; acts.append(r); }
+  if (isWeb(t)){ const r = btn('↻', () => { t.peek='none'; t.shot=''; queuePeeks(); }); r.title='Re-capture preview'; acts.append(r); }
   const x = btn('✕', () => removeTile(t.id)); x.title='Remove'; acts.append(x);
   wireDrag(el, t);
   return el;
@@ -772,7 +1454,7 @@ function refreshTile(id){
   const t = state.tiles[id]; if (!t) return;
   const el = board.querySelector(`.tile[data-id="${id}"]`);
   if (el && !el.classList.contains('dragging')) el.replaceWith(tileEl(t));
-  if (pvId === id) $('pvBig').innerHTML = peekInner(t);
+  if (pvId === id && !isFile(t)) $('pvBig').innerHTML = peekInner(t);
   board.querySelectorAll(`.wtile[data-id="${id}"]`).forEach(n => { n.querySelector('.wpk').innerHTML = peekInner(t); const c = n.querySelector('.wcap .t'); if (c) c.textContent = label(t); });
 }
 let dragId = null, lastDragEnd = 0;
@@ -784,21 +1466,36 @@ function moveTile(id, gid, beforeId){
   if (i >= 0) g.tileIds.splice(i,0,id); else g.tileIds.push(id);
   save(); render();
 }
-function removeTile(id){ delete state.tiles[id]; for (const g of state.groups) g.tileIds = g.tileIds.filter(x=>x!==id); save(); render(); }
+function removeTile(id){
+  const t = state.tiles[id]; if (!t) return;
+  const g = groupOf(id), at = g ? g.tileIds.indexOf(id) : -1;
+  delete state.tiles[id]; for (const x of state.groups) x.tileIds = x.tileIds.filter(k=>k!==id); save(); render();
+  if (isFile(t)) laterForget(t, g ? g.id : UNGROUPED, at);
+}
 const safeLink = u => !!u && (/^https?:\/\//i.test(u) || (OTHER_LINK.test(u) && !JUNK_LINK.test(u)));
 function openTile(id){ const t = state.tiles[id]; if (t && safeLink(t.url)) window.open(t.url, '_blank', 'noopener'); }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function updateStats(){
   const ts = Object.values(state.tiles);
-  const ok = ts.filter(t=>t.peek==='ok').length, busy = ts.filter(t=>t.peek==='queued'||t.peek==='pending').length;
-  $('stats').textContent = `${ts.length} items · ${state.groups.length-1} groups · ${ok} previews` + (busy?` · ${busy} loading`:'');
+  const ok = ts.filter(t=>t.peek==='ok').length, loading = ts.filter(t=>t.peek==='queued'||t.peek==='pending').length;
+  const fs = ts.filter(isFile);
+  $('stats').textContent = `${ts.length} items · ${state.groups.length-1} groups · ${ok} previews` + (loading?` · ${loading} loading`:'')
+    + (fs.length ? ` · ${fs.length} file${fs.length===1?'':'s'} · ${fmtSize(fs.reduce((n, t) => n + t.file.size, 0))}` : '');
 }
 function fillGroupSelect(){
   const sel = $('selGroup'); const v = sel.value;
   sel.innerHTML = state.groups.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
   if (state.groups.find(g=>g.id===v)) sel.value = v;
 }
-let toastT; function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'), 2800); }
+let toastT; function toast(m){ const t=$('toast'); t.textContent=m; t.classList.remove('act'); t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'), 2800); }
+// A message that stays up while work runs (the next toast replaces it).
+function progress(m){ const t=$('toast'); t.textContent=m; t.classList.remove('act'); t.classList.add('show'); clearTimeout(toastT); }
+// A toast with one button, e.g. "Removed · Undo".
+function toastAction(m, name, fn, ms){
+  const t=$('toast'), b=document.createElement('button'); t.textContent=m; b.textContent=name;
+  b.onclick = () => { t.classList.remove('show','act'); fn(); };
+  t.append(b); t.classList.add('show','act'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show','act'), ms);
+}
 
 // ---------- forever wall ----------
 // The visible items are packed once into a "patch" (dense grid, mixed tile sizes), and the patch repeats
@@ -845,7 +1542,7 @@ function layoutWall(){
 function wallTileEl(t, g){
   const n = document.createElement('div'); n.className = 'wtile' + (t.done ? ' done' : '') + (g.id !== UNGROUPED ? ' chipped' : ''); n.dataset.id = t.id; n.title = t.url || label(t);
   const chip = g.id !== UNGROUPED ? `<div class="wchip" style="--h:${hue(g.name)}">${esc(g.name)}</div>` : '';
-  const cap = isNote(t) ? '' : `<div class="wcap">${icon(t)}<span class="t">${esc(label(t))}</span></div>`;
+  const cap = !isWeb(t) ? '' : `<div class="wcap">${icon(t)}<span class="t">${esc(label(t))}</span></div>`;
   n.innerHTML = `<div class="wpk">${peekInner(t)}</div>${cap}${chip}${t.fav ? '<span class="wstar">★</span>' : ''}<div class="wacts"></div>`;
   const acts = n.querySelector('.wacts');
   const fav = btn(t.fav ? '★' : '☆', () => { t.fav = !t.fav; save(); render(); }); fav.title = t.fav ? 'Unfavourite' : 'Favourite'; acts.append(fav);
@@ -969,6 +1666,7 @@ function handoff(ids, g){
     : `Here are ${ts.length} things I've collected${inGroup ? ` under "${inGroup}"` : ''} on my Mosaic Peek board.`, ''];
   for (const t of ts){
     out.push(`## ${label(t)}${t.done ? ' (done)' : ''}`);
+    if (isFile(t)) out.push(`- File: ${t.file.name} (${t.file.type}, ${fmtSize(t.file.size)})`);
     if (t.url) out.push(`- Link: ${t.url}`);
     if (ts.length === 1 && inGroup) out.push(`- Group: ${inGroup}`);
     if (t.note) out.push(`- My notes:\n  ${t.note.trim().split('\n').join('\n  ')}`);
@@ -994,18 +1692,26 @@ async function copyText(s, what){
 const pv = $('pv');
 let pvId = null;
 const groupOf = id => state.groups.find(g => g.tileIds.includes(id));
-function pvSiblings(){ const g = groupOf(pvId); if (!g) return []; const ids = visibleIds(g); return ids.includes(pvId) ? ids : g.tileIds.filter(id => state.tiles[id]); }
+// The items ←/→ step through: the group's visible items, or only its photos while a photo is open.
+function pvSiblings(){
+  const g = groupOf(pvId); if (!g) return [];
+  let ids = visibleIds(g); if (!ids.includes(pvId)) ids = g.tileIds.filter(id => state.tiles[id]);
+  return isPhoto(state.tiles[pvId]) ? ids.filter(id => id === pvId || isPhoto(state.tiles[id])) : ids;
+}
 function openPreview(id){ pvId = id; pv.classList.add('open'); document.body.style.overflow = 'hidden'; renderPreview(true); }
-function closePreview(rerender = true){ if (!pvId) return; pvId = null; pv.classList.remove('open'); document.body.style.overflow = ''; if (rerender) render(); }
+function closePreview(rerender = true){ if (!pvId) return; pvId = null; pvShown = null; revokePv(); $('pvBig').innerHTML = ''; pv.classList.remove('open'); document.body.style.overflow = ''; if (rerender) render(); }
 function renderPreview(fields){
   const t = state.tiles[pvId]; if (!t){ closePreview(); return; }
   const g = groupOf(t.id), sib = pvSiblings(), i = sib.indexOf(t.id);
-  $('pvBig').innerHTML = peekInner(t);
+  if (isFile(t)){ if (pvShown !== t.id){ pvShown = t.id; fileView(t); } } // a file's viewer is built once, so a video keeps playing while you type notes
+  else { pvShown = null; revokePv(); $('pvBig').innerHTML = peekInner(t); }
   $('pvPos').textContent = sib.length > 1 ? `${i+1} / ${sib.length}` : '';
   $('pvFav').textContent = t.fav ? '★ Favourite' : '☆ Favourite'; $('pvFav').classList.toggle('on', !!t.fav);
   $('pvDone').textContent = t.done ? '✓ Done' : '○ Not done'; $('pvDone').classList.toggle('on', !!t.done);
-  $('pvOpen').hidden = !safeLink(t.url);
-  $('pvPriv').hidden = isNote(t);
+  $('pvOpen').hidden = !(isFile(t) || safeLink(t.url));
+  $('pvOpen').textContent = isFile(t) ? '⤓ Download' : '↗ Open'; $('pvOpen').title = isFile(t) ? 'Save the file' : 'Open the link';
+  $('pvPriv').hidden = !isWeb(t);
+  $('pvUrl').hidden = isFile(t);
   $('pvPriv').textContent = isPrivate(t) ? '🔒 Private' : '🔓 Not private'; $('pvPriv').classList.toggle('on', isPrivate(t));
   if (fields){
     $('pvTitle').value = t.title || ''; $('pvTitle').placeholder = label(t);
@@ -1013,11 +1719,11 @@ function renderPreview(fields){
     $('pvNote').value = t.note || '';
   }
   $('pvGroup').textContent = g ? `${g.name} · ${g.tileIds.length}` : '';
-  const list = $('pvList'); list.innerHTML = '';
+  const list = $('pvList'), strip = isPhoto(t); list.innerHTML = ''; list.classList.toggle('strip', strip);
   for (const id of sib){
     const s = state.tiles[id], row = document.createElement('div');
-    row.className = 'side' + (id === t.id ? ' on' : '');
-    row.innerHTML = `${icon(s)}<span>${esc(label(s))}</span>`;
+    row.className = 'side' + (id === t.id ? ' on' : ''); row.title = label(s);
+    row.innerHTML = strip ? fileCard(s) : `${icon(s)}<span>${esc(label(s))}</span>`;
     row.onclick = () => openPreview(id);
     list.append(row);
   }
@@ -1047,15 +1753,16 @@ $('pvPriv').onclick = () => {
   t.noPeek = !t.noPeek; if (!t.noPeek && t.peek !== 'ok') t.peek = 'none';
   save(); refreshTile(t.id); renderPreview(false); if (!t.noPeek) queuePeeks();
 };
-$('pvOpen').onclick = () => openTile(pvId);
+$('pvOpen').onclick = () => { const t = state.tiles[pvId]; if (t && isFile(t)) downloadFile(t); else openTile(pvId); };
 $('pvDel').onclick = () => { const sib = pvSiblings(), i = sib.indexOf(pvId), next = sib[i+1] || sib[i-1]; removeTile(pvId); next ? openPreview(next) : closePreview(); };
 $('pvHand').onclick = async () => { const g = groupOf(pvId); if (await copyText(handoff([pvId], g), 'Hand-off') && !FEEDBACK.test((g || {}).name || '')) logStat('handoffs'); };
 $('pvTitle').oninput = e => { const t = state.tiles[pvId]; t.title = e.target.value.trim(); save(); refreshTile(t.id); renderPreview(false); };
 $('pvNote').oninput = e => { const t = state.tiles[pvId]; t.note = e.target.value; save(); if (isNote(t)) refreshTile(t.id); };
-$('pvUrl').onchange = e => setUrl(state.tiles[pvId], e.target.value);
+$('pvUrl').onchange = e => { const t = state.tiles[pvId]; if (t && !isFile(t)) setUrl(t, e.target.value); };
 document.addEventListener('keydown', e => {
   if (!pvId) return;
   const typing = e.target.closest('input,textarea');
+  if ($('dlgDrop').open) return;
   if (e.key === 'Escape'){ if (typing) e.target.blur(); closePreview(); }
   else if (!typing && e.key === 'ArrowLeft') stepPreview(-1);
   else if (!typing && e.key === 'ArrowRight') stepPreview(1);
@@ -1090,6 +1797,13 @@ $('fileAny').onchange = async e => {
   const gid = $('selGroup').value; dlg.close();
   for (const f of files) await importFile(f, gid);
 };
+$('btnUpFiles').onclick = () => $('fileUp').click();
+$('btnUpFolder').onclick = () => $('dirUp').click();
+$('fileUp').onchange = $('dirUp').onchange = e => {
+  const list = [...e.target.files]; e.target.value = ''; if (!list.length) return;
+  const gid = $('selGroup').value; dlg.close();
+  addFiles(list.map(f => ({ file:f, path:f.webkitRelativePath || f.name })), gid);
+};
 $('btnNewGroup').onclick = () => { const n = prompt('Group name', 'New group'); if (!n || !n.trim()) return; state.groups.push({id:uid(), name:n.trim(), tileIds:[]}); save(); render(); };
 $('search').oninput = e => { filter = e.target.value.trim().toLowerCase(); render(); };
 $('btnFav').onclick = () => { favOnly = !favOnly; render(); };
@@ -1099,21 +1813,24 @@ size.value = localStorage.getItem(KEY+'.size') || 220; size.oninput();
 $('btnPeeks').onclick = () => queuePeeks(true);
 $('btnUndoImport').onclick = undoLastImport;
 $('viewSeg').onclick = e => { const v = e.target.dataset.view; if (!v || v===view) return; view = v; localStorage.setItem(KEY+'.view', v); render(); };
-$('btnExpand').onclick = () => { state.groups.forEach(g=>g.collapsed=false); for (const t of Object.values(state.tiles)){ const g = groupOf(t.id); if (g && !isNote(t)) openSites.add(g.id+'|'+host(t.url)); } save(); render(); };
+$('btnExpand').onclick = () => { state.groups.forEach(g=>g.collapsed=false); for (const t of Object.values(state.tiles)){ const g = groupOf(t.id); if (g && isWeb(t)) openSites.add(g.id+'|'+host(t.url)); } save(); render(); };
 $('btnCollapse').onclick = () => { state.groups.forEach(g=>g.collapsed=true); openSites.clear(); save(); render(); };
-$('btnExport').onclick = () => exportBoard();
-function exportBoard(){
-  const blob = new Blob([JSON.stringify({...state, boardName:boardName(), exportedAt:new Date().toISOString()}, null, 2)], {type:'application/json'});
-  const slug = boardName().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'board';
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `mosaic-peek-${slug}-${new Date().toISOString().slice(0,10)}.json`; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
-  const ex = readJSON(EXPORTS, {}); ex[boardId] = Date.now(); writeJSON(EXPORTS, ex); checkBackup();
-}
+$('btnExport').onclick = () => exportBoard().catch(e => toast('Export failed: ' + e.message));
 $('btnImportJson').onclick = () => $('fileJson').click();
 $('fileJson').onchange = async e => {
   const f = e.target.files[0]; e.target.value=''; if (!f) return;
-  try { restoreBoard(JSON.parse(await f.text())); } catch(err){ toast('Import failed: '+err.message); }
+  try {
+    const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+    if (head[0] === 0x50 && head[1] === 0x4b){ if (uploading){ toast('Wait for the files being added to finish, then restore.'); return; } await restoreZip(f); }
+    else restoreBoard(JSON.parse(await f.text()));
+  } catch(err){ toast('Restore failed: '+err.message); }
 };
-$('btnClear').onclick = () => { if (!confirm('Clear the whole board? (Export first if you want a backup.)')) return; closePreview(false); state = blank(); queue.length=0; save(); render(); };
+$('btnClear').onclick = () => {
+  if (uploading){ toast('Wait for the files being added to finish.'); return; }
+  if (!confirm('Clear the whole board? (Export first if you want a backup.)')) return;
+  closePreview(false); finishRemovals(); state = blank(); queue.length=0; save(); render();
+  dropCache(); fsDelBoard(boardId).catch(() => {});
+};
 const menu = $('menu');
 menu.querySelector('.pop').addEventListener('click', () => { menu.open = false; });
 document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
@@ -1127,8 +1844,7 @@ document.addEventListener('drop', async e => {
   document.body.classList.remove('dropping');
   if (!external(e)) return; e.preventDefault();
   const ge = e.target.closest && e.target.closest('.group'), gid = ge ? ge.dataset.gid : UNGROUPED;
-  const files = [...e.dataTransfer.files];
-  if (files.length){ for (const f of files) await importFile(f, gid); return; }
+  if (e.dataTransfer.files.length){ const walk = dropEntries(e.dataTransfer); dropFiles(await walk(), gid); return; }
   const uris = e.dataTransfer.getData('text/uri-list');
   const txt = uris ? uris.split(/\r?\n/).filter(l => l && !l.startsWith('#')).join('\n') : e.dataTransfer.getData('text/plain');
   if (txt.trim()) addItems(parseInput(txt), gid);
@@ -1186,7 +1902,7 @@ function askPersist(){
 }
 $('warn').addEventListener('click', e => {
   const act = e.target.dataset && e.target.dataset.act; if (!act) return;
-  if (act === 'export') exportBoard();
+  if (act === 'export') exportBoard().catch(err => toast('Export failed: ' + err.message));
   else if (act === 'snooze'){ localStorage.setItem(SNOOZE, String(Date.now() + 7*864e5)); checkBackup(); }
   else if (act === 'dl-unreadable' && unreadable != null){
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([unreadable], { type:'text/plain' }));
@@ -1205,10 +1921,10 @@ function fillBoardSelect(){
 }
 function switchBoard(id){
   if (saveT) flush();
-  closePreview(false); queue.length = 0;
+  closePreview(false); queue.length = 0; finishRemovals(); dropCache();
   savePaused = false; unreadable = null; setWarn('load', ''); setWarn('save', '');
   boardId = id; saveBoards(); state = load();
-  fillBoardSelect(); render(); queuePeeks(); checkBackup();
+  fillBoardSelect(); render(); queuePeeks(); checkBackup(); sweepOrphans();
 }
 function newBoard(){
   const n = prompt('Name for the new, empty board', 'New board'); if (!n || !n.trim()) return;
@@ -1221,10 +1937,12 @@ function renameBoard(){
 }
 function deleteBoard(){
   if (boards.length === 1){ toast('This is your only board. Use ⋯ Clear board to empty it.'); return; }
+  if (uploading){ toast('Wait for the files being added to finish.'); return; }
   const n = Object.keys(state.tiles).length;
   if (!confirm(`Delete the board "${boardName()}"${n ? ` and its ${n} item${n===1?'':'s'}` : ''}? Export it first if you might want it back.`)) return;
   if (saveT){ clearTimeout(saveT); saveT = null; }
   try { localStorage.removeItem(boardKey(boardId)); } catch(e){}
+  finishRemovals(); fsDelBoard(boardId).catch(() => {});
   boards = boards.filter(b => b.id !== boardId); switchBoard(boards[0].id);
 }
 selBoard.onchange = () => {
@@ -1262,8 +1980,10 @@ $('btnInstall').onclick = async () => {
   alert('To install on iPhone or iPad:\n1. Export each board you want to keep (⋯ → Export board).\n2. In Safari, tap Share, then "Add to Home Screen".\n3. Open the new app and restore each board (⋯ → Restore board).\n\nThe home-screen app keeps its own copy, separate from Safari, so step 1 carries your boards across.');
 };
 
+if (iOS || !('webkitdirectory' in $('dirUp'))) $('btnUpFolder').hidden = true; // iPhone picks photos and files, not folders
 setDrift(wall.drift);
-render(); queuePeeks(); checkBackup(); askPersist();
+render(); queuePeeks(); checkBackup(); askPersist(); sweepOrphans();
+if (Object.values(state.tiles).some(isFile)) checkSpace(true);
 })();
 </script>
 </body>
