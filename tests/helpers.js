@@ -23,24 +23,32 @@ async function openApp(browser, { seed, route } = {}){
   return { ctx, page, errors, dialogs, outside };
 }
 
-// The saved board, after the app's short save delay.
-async function saved(page, key = KEY){
-  await page.waitForTimeout(150);
-  return page.evaluate(k => JSON.parse(localStorage.getItem(k) || 'null'), key);
+// The saved board, after the app's short save delay. With `before` (the stored text before an action), first wait
+// up to 3 s for the save to land: file reads are async and the app waits 80 ms before saving, so on a slow CI
+// machine a fixed pause can read the board too early. Actions that save nothing (a failing save) just time out.
+// MP_WAIT=40 shortens the final pause, to check the tests still pass when saves land late.
+const stored = (page, key) => page.evaluate(k => localStorage.getItem(k), key);
+async function saved(page, key = KEY, before){
+  if (before !== undefined) for (const end = Date.now() + 3000; Date.now() < end && await stored(page, key) === before;) await page.waitForTimeout(25);
+  await page.waitForTimeout(+(process.env.MP_WAIT || 150));
+  return JSON.parse(await stored(page, key) || 'null');
 }
 async function addText(page, text){
+  const before = await stored(page, KEY);
   await page.click('#btnImport'); await page.fill('#taImport', text); await page.click('#btnDoImport');
-  return saved(page);
+  return saved(page, KEY, before);
 }
 async function addFile(page, name, content, type = 'text/plain'){
+  const before = await stored(page, KEY);
   await page.setInputFiles('#fileAny', { name, mimeType:type, buffer:Buffer.from(content) });
-  return saved(page);
+  return saved(page, KEY, before);
 }
 async function restore(page, board){
+  const before = await stored(page, KEY);
   await page.setInputFiles('#fileJson', { name:'board.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(board)) });
-  return saved(page);
+  return saved(page, KEY, before);
 }
 async function menu(page, id){ await page.click('#menu summary'); await page.click('#' + id); }
 const tiles = b => Object.values(b.tiles);
 
-module.exports = { APP, KEY, launch, openApp, saved, addText, addFile, restore, menu, tiles };
+module.exports = { APP, KEY, launch, openApp, stored, saved, addText, addFile, restore, menu, tiles };
