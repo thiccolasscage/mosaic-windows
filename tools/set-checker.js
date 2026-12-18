@@ -4,7 +4,8 @@
 //      node tools/set-checker.js --off      (no checker: the button says it isn't set up)
 const fs = require('fs');
 const { file, withHash } = require('./csp-hash');
-const BASE = "connect-src 'self' https://api.microlink.io";
+// thum.io stays in the list: saved previews download its pictures (see "saved previews" in index.html).
+const BASE = "connect-src 'self' https://api.microlink.io https://image.thum.io";
 
 // The page with the checker set to `url` (an https origin) or removed (''). Throws on anything else.
 function setChecker(html, url){
@@ -15,7 +16,7 @@ function setChecker(html, url){
       throw new Error(`Give only the Worker's https address, like https://mosaic-link-checker.name.workers.dev (got ${url})`);
     origin = u.origin;
   }
-  const js = /const CHECKER = '[^'\n]*';/g, csp = /connect-src 'self' https:\/\/api\.microlink\.io( https:\/\/[^;"' ]+)?/g;
+  const js = /const CHECKER = '[^'\n]*';/g, csp = /connect-src 'self' https:\/\/api\.microlink\.io https:\/\/image\.thum\.io( https:\/\/[^;"' ]+)?/g;
   if ((html.match(js) || []).length !== 1) throw new Error('Expected exactly one `const CHECKER = …;` line in index.html');
   if ((html.match(csp) || []).length !== 1) throw new Error('Expected exactly one connect-src list in index.html');
   html = html.replace(js, `const CHECKER = '${origin}';`).replace(csp, BASE + (origin ? ' ' + origin : ''));

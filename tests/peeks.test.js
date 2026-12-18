@@ -2,6 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, openApp, reload, addText, saved, tiles } = require('./helpers');
+const { shotPng } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -15,7 +16,7 @@ function mock(){
       if (microlink <= 1) return r.fulfill({ contentType:'application/json', body:JSON.stringify({ status:'success', data:{ screenshot:{ url:'https://img.microlink.example/1.png' } } }) });
       return r.fulfill({ status:429, body:'{}' });
     }
-    return r.fulfill({ contentType:'image/png', body:PNG }); // screenshots and favicons
+    return r.fulfill({ contentType:'image/png', body:shotPng(u) }); // screenshots and favicons
   };
   return { route, count:() => microlink };
 }
@@ -78,7 +79,7 @@ test('a bot-check page shows a title card instead of its screenshot, and is not 
       const a = answers[new URL(target).href]; // the app may drop the trailing slash; URL() puts it back
       return r.fulfill({ contentType:'application/json', body:JSON.stringify(a || { status:'fail' }) });
     }
-    return r.fulfill({ contentType:'image/png', body:PNG });
+    return r.fulfill({ contentType:'image/png', body:shotPng(u) });
   };
   const { page, outside, errors } = await openApp(browser, { route });
   await addText(page, Object.keys(answers).join('\n'));

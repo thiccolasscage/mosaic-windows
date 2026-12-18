@@ -3,6 +3,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { launch, openApp, addText, saved, restore, tiles } = require('./helpers');
+const { shotPng } = require('./helpers');
 
 let browser; before(async () => { browser = await launch(); }); after(() => browser.close());
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -16,7 +17,7 @@ const route = codes => r => {
     if (codes[target] !== undefined) body.statusCode = codes[target];
     return r.fulfill({ contentType:'application/json', body:JSON.stringify(body) });
   }
-  return r.fulfill({ contentType:'image/png', body:PNG });
+  return r.fulfill({ contentType:'image/png', body:shotPng(u) });
 };
 const AT = Date.UTC(2026, 11, 18, 12);
 function seedBoard(check, url = 'https://gone.example/page'){

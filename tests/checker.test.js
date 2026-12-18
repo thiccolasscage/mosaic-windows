@@ -48,7 +48,7 @@ const toastText = page => page.locator('#toast').textContent();
 test('set-checker adds the address to the script and to the allowed connections, and nothing else', () => {
   const html = fs.readFileSync(SRC, 'utf8'), out = setChecker(html, 'https://mosaic-link-checker.someone.workers.dev');
   assert.match(out, /const CHECKER = 'https:\/\/mosaic-link-checker\.someone\.workers\.dev';/);
-  assert.match(out, /connect-src 'self' https:\/\/api\.microlink\.io https:\/\/mosaic-link-checker\.someone\.workers\.dev;/);
+  assert.match(out, /connect-src 'self' https:\/\/api\.microlink\.io https:\/\/image\.thum\.io https:\/\/mosaic-link-checker\.someone\.workers\.dev;/, 'thum.io stays allowed for saved previews');
   assert.equal(withHash(out).html, out, 'the CSP hash matches the changed script');
   assert.equal(setChecker(setChecker(out, 'https://other.example'), ''), html, 'changing it again and turning it off gives the original back');
   for (const bad of ['http://a.example', 'https://a.example/check', 'https://u:p@a.example', 'https://a.example/?x=1', 'nope'])
