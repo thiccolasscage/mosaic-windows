@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mosaic Peek</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Dfcr/vIVXtn03JfcbsDBpx4Xg9AC1hiUnGiciallHz0='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-QaX30hg1DloywrP6RlQ5GkMvKDetkGV9hDYUjOEb4zQ='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f1115">
 <meta name="description" content="A mosaic of mini windows for links, unfinished projects, to-dos, files and songs.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -63,6 +63,7 @@ body.dropping main{outline:2px dashed var(--acc);outline-offset:-8px;border-radi
 .ph img{width:40px;height:40px;border-radius:8px;background:#fff1}
 .ph .dom{color:var(--fg);font-weight:600;font-size:13px;word-break:break-all}
 .ph .st{font-size:11px;opacity:.7}
+.ph .pt{color:var(--fg);font-weight:700;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
 .note{align-items:flex-start;justify-content:flex-start;text-align:left;padding:12px 14px;gap:6px;background:linear-gradient(150deg,hsl(var(--h,220) 45% var(--phL)),hsl(calc(var(--h,220) + 40) 40% var(--phD)))}
 .note .nk{font-size:11px;letter-spacing:.4px;text-transform:uppercase;opacity:.8}
 .note .nt{color:var(--fg);font-weight:700;font-size:15px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
@@ -302,11 +303,25 @@ body.uploading{cursor:progress}
 'use strict';
 const KEY = 'mosaicPeek.v1';
 const UNGROUPED = 'ungrouped';
-const MICROLINK = u => `https://api.microlink.io/?url=${encodeURIComponent(u)}&screenshot=true&meta=false`;
+// meta=true adds the page's title, which (with the page's status code and headers, which Microlink always reports)
+// tells a bot-check page apart from the site itself.
+const MICROLINK = u => `https://api.microlink.io/?url=${encodeURIComponent(u)}&screenshot=true&meta=true`;
 // Fallback when Microlink's keyless quota (5 a day per network) is spent or it can't capture a page:
 // thum.io serves the screenshot itself as an image (1,000 free loads a month, cached by the browser for a day).
 const THUMIO = u => `https://image.thum.io/get/width/800/crop/600/${u}`;
 function useThumio(t){ t.shot = THUMIO(t.url); t.peek = 'ok'; t.via = 'thum'; }
+// Did Microlink land on an anti-bot page ("Just a moment...", "Checking your browser") instead of the site? Its JSON
+// carries the page's HTTP status (statusCode), response headers (headers) and, with meta, its title (data.title).
+// Cloudflare marks its challenges with a `cf-mitigated: challenge` header; other walls answer 403/429/503 or use one
+// of these titles. A screenshot of any of them shows the wall, not the site, so it isn't kept.
+const BOT_TITLE = /^\s*(just a moment|attention required|checking (your|if the site connection is secure)|verify(ing)? (you are|you're|that you are) (a )?human|are you (a )?(robot|human)|human verification|security check|one more step|access denied|pardon our interruption|robot check|ddos-guard|please verify|bot (check|verification))/i;
+function botCheck(j){
+  if (!j || typeof j !== 'object') return false;
+  const h = j.headers && typeof j.headers === 'object' ? j.headers : {};
+  if (String(h['cf-mitigated'] || '').toLowerCase() === 'challenge') return true;
+  if ([403, 429, 503].includes(j.statusCode)) return true;
+  return BOT_TITLE.test(String(j.data && j.data.title || ''));
+}
 const FAVICON = d => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
 const CONCURRENCY = 2;
 const $ = id => document.getElementById(id);
@@ -323,7 +338,7 @@ function setWarn(key, html){
 // ---------- state ----------
 // state = { groups:[{id,name,tileIds:[],collapsed}], tiles:{id:{id,kind:'link'|'note',url,title,note,fav,done,shot,peek,added}} }
 // kind 'link' = http(s) page with a screenshot peek; kind 'note' = text item, optionally with a non-web link (file://, spotify:, …).
-// peek: 'none'|'queued'|'pending'|'ok'|'fail'|'limited' for links, 'na' for notes.
+// peek: 'none'|'queued'|'pending'|'ok'|'fail'|'limited'|'blocked' (the site showed a bot check) for links, 'na' for notes.
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 // Several boards, each saved under its own key. The first board keeps the original key, so a board saved
 // before boards existed opens unchanged as "My board".
@@ -380,7 +395,8 @@ function sanitize(s){
     if (t.shot && !/^https:\/\//i.test(t.shot)) t.shot = '';
     if (t.kind === 'note') t.peek = 'na';
     else if (t.peek === 'ok' && !t.shot) t.peek = 'none';
-    else if (!['ok','fail','limited'].includes(t.peek)) t.peek = 'none';
+    else if (!['ok','fail','limited','blocked'].includes(t.peek)) t.peek = 'none';
+    else if (t.peek === 'blocked') t.shot = '';
     else if ((t.peek === 'limited' || t.peek === 'fail') && t.via !== 'thum') useThumio(t); // boards saved before the fallback existed
     tiles[id] = t;
   }
@@ -1282,6 +1298,8 @@ async function fetchPeek(t){
     const r = await fetch(MICROLINK(t.url), { signal: ctrl.signal }); clearTimeout(to);
     if (r.status === 429){ limitedUntil = Date.now() + 10*60*1000; useThumio(t); toast("Microlink's free daily screenshots are used up; using thum.io for the rest."); return; }
     const j = await r.json().catch(()=>null);
+    // A bot-check page: thum.io would only capture the same wall, so the tile shows its title and icon instead.
+    if (j && j.status === 'success' && botCheck(j)){ t.shot = ''; t.peek = 'blocked'; delete t.via; return; }
     const shot = j && j.status === 'success' && j.data && j.data.screenshot && j.data.screenshot.url;
     if (shot){ t.shot = shot; t.peek='ok'; t.via = 'microlink'; return; }
     if (j && /rate|limit/i.test(j.code||j.message||'')) limitedUntil = Date.now()+10*60*1000;
@@ -1433,6 +1451,7 @@ function peekInner(t){
   if (isNote(t)) return noteCard(t);
   if (isPrivate(t)) return `<div class="ph" style="--h:${hue(host(t.url))}"><div class="lt">${esc(host(t.url).charAt(0).toUpperCase())}</div><div class="dom">${esc(host(t.url))}</div><div class="st">🔒 private: no preview</div></div>`;
   if (t.peek==='ok' && t.shot) return `<img class="shot" loading="lazy" alt="" src="${esc(t.shot)}" data-shot="${esc(t.id)}">`;
+  if (t.peek==='blocked') return `<div class="ph blocked" style="--h:${hue(host(t.url))}"><img alt="" src="${FAVICON(host(t.url))}"><div class="pt">${esc(label(t))}</div><div class="dom">${esc(host(t.url))}</div><div class="st">site shows a bot check: no preview</div></div>`;
   const st = {none:'', queued:'queued…', pending:'capturing…', fail:'no preview', limited:'preview rate-limited'}[t.peek] || '';
   return `<div class="ph" style="--h:${hue(host(t.url))}"><img alt="" src="${FAVICON(host(t.url))}"><div class="dom">${esc(host(t.url))}</div><div class="st">${st}</div></div>`;
 }
