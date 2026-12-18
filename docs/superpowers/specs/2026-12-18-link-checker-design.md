@@ -1,8 +1,8 @@
 # "Fix these for me?" link checker: plan (issue #11)
 
-Status: decision 1 made Dec 18, 2026 (Worker + Microlink). Stage 1 built (same PR); stages 2 to 5 to do.
+Status: all 4 decisions made Dec 18, 2026. Stage 1 built (same PR); stages 2 to 5 to do.
 
-**Next action for Kyle:** try stage 1 (a broken link shows its code; click it), then answer decisions 2 to 4 at the end. Decision 2 (Cloudflare account) blocks stage 2.
+**Next action for Kyle:** try stage 1 (a broken link shows its code; click it), then review the proposed new codes (table under "Starting error list"). Stage 2 needs the Worker deployed from your existing Cloudflare account.
 
 ## What issue #11 asks for
 
@@ -112,20 +112,26 @@ The app's list starts as Kyle's table. "Retry helps" comes from the guide's habi
 | 503 | Overloaded or down | Wait and retry later, check the status page | Yes | Try later |
 | 504 | Gateway timeout | Wait a few minutes, refresh once, check the status page | Yes | Try later |
 
-**Proposed first additions.** Kyle should approve these before they go into Notion.
+**Proposed new codes: for Kyle to review first** (decision 3, Dec 18). The Notion guide stays unchanged until Kyle approves or edits this wording. Same layout as the Notion table, plus how a tile reads.
 
-- **HTTP:**
-  - 410 Gone (deleted on purpose: use the archive copy).
-  - 301/308 moved permanently (offer "update to the new address").
-- **Network:**
-  - `DNS` (domain doesn't exist any more).
-  - `TLS` (certificate problem: try `http://` only if you trust the site).
-  - `TIMEOUT`.
-  - `REFUSED`.
-- **Service:**
-  - `ERATE` (Microlink's daily quota is used up, so the link itself is fine).
-  - `CHECKER-DOWN`.
-- **Files** (see "Upload and load errors" below).
+| Code | Meaning | What to do | Retry helps | Tile verdict |
+|---|---|---|---|---|
+| 301 / 308 | Moved permanently | Use the new address the site points to (the app offers it) | No | Fine, but offer the update |
+| 410 | Gone (removed on purpose) | Open the archived copy, or find where the content went | No | Broken |
+| DNS | The domain doesn't exist any more | Check the spelling, search for the site's new name, or open the archived copy | No | Broken |
+| TLS | The site's security certificate is broken or expired | Don't enter anything there. Try again in a day; if it's still broken, use the archived copy | Sometimes | Try later |
+| TIMEOUT | The site didn't answer in time | Wait a few minutes and check again once | Yes | Try later |
+| REFUSED | The server turned the connection away | Wait and check again later; if it keeps happening the site may be gone | Yes | Try later |
+| ERATE | Microlink's free daily checks are used up (the link itself may be fine) | Nothing to fix: it checks again tomorrow | Yes | Not checked |
+| CHECKER-DOWN | The link checker couldn't be reached | Nothing to fix on the link: try the check again later | Yes | Not checked |
+| FILE-UNREADABLE | The file couldn't be read | Open it on your device to make sure it isn't damaged; for a CSV or text file, save it again as UTF-8 and reload | No | — |
+| FILE-NO-SCHEME | Some lines look like links but have no `https://` | Let the app add `https://` to them, or fix them in the file | No | — |
+| STORAGE-FULL | This device's storage for the app is full | Export a backup, then remove large files | No | — |
+| FILE-MISSING | The file isn't on this device any more | Pick the file again ("Replace file…") or restore a backup that has it | No | — |
+| FILE-EMPTY | The file is empty (0 bytes) | Check you picked the right file | No | — |
+| FILE-TOO-BIG | The file is over 500 MB | It still works; backups of the board get slow, so keep big files elsewhere if you can | No | — |
+| FILE-TYPE | The file's contents don't match its extension | Rename it with the right extension, or open it on your device | No | — |
+| FILE-DECODE | The picture or video can't be shown in the browser | Download it and open it on your device | No | — |
 
 Don't mark a link as broken from a 401, 403 or 429. Big sites often send these to automated checkers while working fine in a browser. Those tiles get a softer "couldn't confirm" state.
 
@@ -200,7 +206,7 @@ These messages are already in the app (as of this plan). Each would get a code, 
 
 - **Before upload:**
   - flag empty (0-byte) files (`FILE-EMPTY`);
-  - flag files over a set size (`FILE-TOO-BIG`, limit to agree);
+  - warn on files over 500 MB (`FILE-TOO-BIG`: a warning, never a block; decision 4);
   - flag a type that doesn't match its extension (`FILE-TYPE`; the app already types files by name only, so this is a warning, not a block).
 - **When loading a link list** (none of these appear to be handled yet; confirm in the parser before building):
   - handle CSVs that use `;` separators;
@@ -217,7 +223,7 @@ These messages are already in the app (as of this plan). Each would get a code, 
    - No new services, no CSP change.
 2. **Checker Worker.**
    - Add `checker/` with its safety rules and its own tests.
-   - Deploy it to Cloudflare. Kyle creates the account, so this is a decision.
+   - Kyle deploys it from his existing Cloudflare account, following the steps Claude writes.
    - Add the Worker origin to `connect-src`.
    - Add the "Fix these for me?" button, with batches of 40 or fewer and 2 batches at a time.
 3. **Smart fixes.** https, new address, www, tracking cleanup, and "Fix all the easy ones" with Undo.
@@ -228,12 +234,9 @@ These messages are already in the app (as of this plan). Each would get a code, 
 
 Every stage that edits the inline `<script>` runs `npm run csp`. Tests use the `goto` / `reload` helpers and mock the checker and Microlink with Playwright routes, so CI never calls the real services.
 
-## Decisions for you
+## Decisions (answered Dec 18, 2026)
 
-1. **Checker:** decided Dec 18, 2026: **B + A**.
-   - **B + A** (recommended): a free Cloudflare Worker, plus recording Microlink's status for free.
-   - **A only:** no new account, but at most a few checks a day.
-   - **Neither yet:** just do stage 1 and the file errors.
-2. **Cloudflare account:** OK to create a free one for the Worker? You'd own it. Claude can write the code and the deploy steps but can't sign up for you.
-3. **Proposed new codes** (410, 301/308, DNS, TLS, TIMEOUT, REFUSED, ERATE, FILE-*): add them to the Notion guide as-is, or edit them first?
-4. **File size limit** for `FILE-TOO-BIG`: pick a number (for example 50 MB), or no limit with just a warning.
+1. **Checker: B + A.** A Cloudflare Worker for whole-board checks, plus Microlink's status recorded for free (stage 1, built).
+2. **Cloudflare account: use Kyle's existing one** (from another project); no new sign-up. Claude writes the Worker code (`checker/`) and step-by-step deploy notes; Kyle runs the login and deploy himself (`wrangler login`, `wrangler deploy`) and sends back the Worker's URL, which then goes into the app's `connect-src`. Keep the Worker's name and route separate from the other project's.
+3. **New codes: show Kyle first.** The proposed wording is in the table under "Starting error list". The Notion guide is not changed until Kyle approves or edits it; only then do the codes go into Notion and `ERRORS`.
+4. **File size: no hard block; warn on files over 500 MB.** Uploads already catch storage-full errors, the app warns when device storage passes 80%, and backups stream stored files with Zip64 past 4 GB, so the real limit is device space. 500 MB is a judgement call for when backups get slow.
