@@ -1,0 +1,10 @@
+# Mosaic Peek link checker. Deploy steps: README.md in this folder.
+# The name is new and separate from any other project's Worker; it only gets the free workers.dev address (no routes).
+name = "mosaic-link-checker"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# Pages allowed to use the checker, comma-separated. Add "http://localhost:8080" to test a local copy.
+ALLOWED_ORIGINS = "https://thiccolasscage.github.io"

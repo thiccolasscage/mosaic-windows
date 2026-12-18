@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mosaic Peek</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hPcEIyM8sqBbKEp6F1LbCCE/ULMlngIqSOTIbmnlH80='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ggg4GfOrPQvzFQYjXHd4XEI6tA/W2HQfg9bKZrtHlDY='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f1115">
 <meta name="description" content="A mosaic of mini windows for links, unfinished projects, to-dos, files and songs.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -62,6 +62,8 @@ body.dropping main{outline:2px dashed var(--acc);outline-offset:-8px;border-radi
 #pvCheck{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid #ffb020;border-radius:10px;background:var(--panel)}
 #pvCheck.v-broken{border-left-color:#c62828}
 #pvCheck[hidden]{display:none}
+#btnNeeds.on{border-color:#ffb020;color:#ffb020}
+#btnFix:disabled{cursor:progress;opacity:.75}
 #pvCheck .ck-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 #pvCheck .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #pvCheck #pvDesc{flex:1;min-width:200px}
@@ -230,6 +232,8 @@ body.uploading{cursor:progress}
   <button id="btnNewGroup">+ Group</button>
   <input type="search" id="search" placeholder="Search titles, links, notes…">
   <button id="btnFav" title="Show favourites only">☆</button>
+  <button id="btnFix" title="Check every link on view and show the ones that need fixing">🩺 Fix these for me?</button>
+  <button id="btnNeeds" hidden title="Show only the links that need fixing"></button>
   <label class="hint" id="sizeLbl">Size <input type="range" id="size" min="160" max="360" value="220"></label>
   <span id="wallActs" hidden><button id="btnTeleport" title="Jump somewhere new (T)">⤳ Teleport</button> <button id="btnHome" title="Back to the start">⟲ Reset</button> <button id="btnDrift" title="Slowly drift across the wall">◌ Drift</button></span>
   <span id="treeActs" hidden><button id="btnExpand">Expand all</button> <button id="btnCollapse">Collapse all</button></span>
@@ -319,6 +323,10 @@ const MICROLINK = u => `https://api.microlink.io/?url=${encodeURIComponent(u)}&s
 // thum.io serves the screenshot itself as an image (1,000 free loads a month, cached by the browser for a day).
 const THUMIO = u => `https://image.thum.io/get/width/800/crop/600/${u}`;
 function useThumio(t){ t.shot = THUMIO(t.url); t.peek = 'ok'; t.via = 'thum'; }
+// The link checker Worker (checker/, issue #11): its https origin, also listed in the CSP's connect-src.
+// Set both with `node tools/set-checker.js <address>`; empty means not deployed yet.
+const CHECKER = '';
+const CHECK_BATCH = 10, CHECK_LANES = 2, CHECK_TRIES = 3;
 // Did Microlink land on an anti-bot page ("Just a moment...", "Checking your browser") instead of the site? Its JSON
 // carries the page's HTTP status (statusCode), response headers (headers) and, with meta, its title (data.title).
 // Cloudflare marks its challenges with a `cf-mitigated: challenge` header; other walls answer 403/429/503 or use one
@@ -1360,10 +1368,75 @@ async function fetchPeek(t){
   } catch(e){ useThumio(t); }
 }
 
+// ---------- link checker ("Fix these for me?", issue #11 stage 2) ----------
+// Sends the links on view (web links only, never private ones) to the checker Worker in batches of CHECK_BATCH,
+// CHECK_LANES batches at a time, and keeps each answer on its tile as check {code, at, via:'checker', finalUrl?}.
+// The Worker answers `later` for links it had no fetches left for (Cloudflare's free plan allows 50 per request);
+// those go into a later batch. When it's done the board shows only the links that need fixing.
+const FIX_LABEL = '🩺 Fix these for me?';
+let checking = false;
+async function postCheck(urls){
+  const ctrl = new AbortController(), to = setTimeout(() => ctrl.abort(), 90000);
+  try {
+    const r = await fetch(CHECKER + '/check', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ urls }), signal:ctrl.signal, credentials:'omit' });
+    if (!r.ok) throw new Error('checker answered ' + r.status);
+    const j = await r.json();
+    if (!j || !Array.isArray(j.results)) throw new Error('checker sent no results');
+    return j.results;
+  } finally { clearTimeout(to); }
+}
+// One answer from the Worker onto its tile. Links it refused (BAD-URL, SKIPPED) and bot walls say nothing about
+// the link, so nothing is claimed for them.
+function applyCheck(t, r, at){
+  if (!r || typeof r !== 'object' || r.bot || r.error === 'SKIPPED' || r.error === 'BAD-URL') return false;
+  const code = Number.isInteger(r.status) ? r.status : r.error;
+  if (!CHECK_CODE(code)) return false;
+  t.check = { code, at, via:'checker' };
+  const fin = typeof r.finalUrl === 'string' && normalize(r.finalUrl);
+  if (fin && fin !== t.url) t.check.finalUrl = fin;
+  return true;
+}
+async function runChecker(){
+  if (checking) return;
+  if (!CHECKER){ toast("The link checker isn't set up yet, so links can't be checked from here."); return; }
+  const board = boardId, ids = [];
+  for (const g of state.groups) for (const id of visibleIds(g)){ const t = state.tiles[id]; if (isWeb(t) && !isPrivate(t)) ids.push(id); }
+  if (!ids.length){ toast('No links on view to check'); return; }
+  const todo = ids.map(id => ({ id, url:state.tiles[id].url, tries:0 })), total = todo.length;
+  let done = 0, down = false;
+  const show = () => { $('btnFix').textContent = `Checking ${done} of ${total}…`; };
+  checking = true; $('btnFix').disabled = true; show();
+  const lane = async () => {
+    while (todo.length && !down && boardId === board){
+      const batch = todo.splice(0, CHECK_BATCH);
+      let res; try { res = await postCheck(batch.map(b => b.url)); } catch(e){ down = true; return; }
+      if (boardId !== board) return;
+      const at = Date.now();
+      batch.forEach((b, i) => {
+        const r = res[i];
+        if (r && r.url === b.url && r.later){ if (++b.tries < CHECK_TRIES) todo.push(b); return; }
+        done++;
+        const t = state.tiles[b.id];
+        if (!t || t.url !== b.url || !isWeb(t) || isPrivate(t) || !r || r.url !== b.url) return; // changed while it was checked
+        if (applyCheck(t, r, at)) refreshTile(t.id);
+      });
+      save(); updateStats(); show();
+    }
+  };
+  try { await Promise.all(Array.from({ length:CHECK_LANES }, lane)); }
+  finally { checking = false; $('btnFix').disabled = false; $('btnFix').textContent = FIX_LABEL; }
+  if (boardId !== board){ toast('Link check stopped: the board changed.'); return; }
+  const bad = ids.filter(id => state.tiles[id] && problem(state.tiles[id])).length;
+  if (down) toast(`The link checker couldn't be reached${done ? ` after ${done} of ${total} links` : ''}. Try again later.`);
+  else if (bad){ needsFix = true; render(); toast(`Checked ${done} link${done === 1 ? '' : 's'}: ${bad} need${bad === 1 ? 's' : ''} fixing. Showing only those: open one to see what to do.`); }
+  else toast(`Checked ${done} link${done === 1 ? '' : 's'}: no problems found.`);
+}
+
 // ---------- render ----------
 const board = $('board');
 let filter = '';
 let favOnly = false;
+let needsFix = false; // "Needs fixing" chip: only tiles whose link check shows a problem
 let view = localStorage.getItem(KEY+'.view'); if (!['mosaic','tree','wall'].includes(view)) view = 'mosaic';
 const openSites = new Set(); // "gid|host" keys expanded in tree view (sites with 2+ pages start collapsed)
 function render(){
@@ -1382,7 +1455,7 @@ function render(){
   }
   for (const g of state.groups){
     if (g.id===UNGROUPED && !g.tileIds.length && state.groups.length>1 && !total) continue;
-    if (favOnly && !g.tileIds.some(id => state.tiles[id] && matches(state.tiles[id]))) continue;
+    if ((favOnly || needsFix) && !g.tileIds.some(id => state.tiles[id] && matches(state.tiles[id]))) continue;
     board.appendChild(groupEl(g));
   }
   updateStats(); fillGroupSelect();
@@ -1393,7 +1466,7 @@ function groupEl(g){
   const head = document.createElement('div'); head.className='ghead';
   const name = document.createElement('div'); name.className='name'; name.textContent=g.name;
   const count = document.createElement('span'); count.className='count'; count.textContent = `${g.tileIds.length}`;
-  const tree = view==='tree', collapsed = tree && g.collapsed && !filter && !favOnly;
+  const tree = view==='tree', collapsed = tree && g.collapsed && !filter && !favOnly && !needsFix;
   if (tree){ const tw = btn(collapsed?'▸':'▾', () => { g.collapsed = !g.collapsed; save(); render(); }); tw.className='twisty'; tw.title = collapsed?'Expand':'Collapse'; head.append(tw); }
   head.append(name, count);
   const sp = document.createElement('span'); sp.className='spacer'; head.append(sp);
@@ -1429,6 +1502,7 @@ function groupEl(g){
 }
 function matches(t){
   if (favOnly && !t.fav) return false;
+  if (needsFix && !problem(t)) return false;
   if (!filter) return true;
   return ((t.url||'')+' '+label(t)+' '+(t.note||'')+(isFile(t) ? ' '+t.file.name : '')).toLowerCase().includes(filter);
 }
@@ -1563,6 +1637,8 @@ function updateStats(){
   const fs = ts.filter(isFile);
   $('stats').textContent = `${ts.length} items · ${state.groups.length-1} groups · ${ok} previews` + (loading?` · ${loading} loading`:'')
     + (fs.length ? ` · ${fs.length} file${fs.length===1?'':'s'} · ${fmtSize(fs.reduce((n, t) => n + t.file.size, 0))}` : '');
+  const bad = ts.filter(problem).length, chip = $('btnNeeds');
+  chip.hidden = !bad && !needsFix; chip.textContent = `⚠ Needs fixing (${bad})`; chip.classList.toggle('on', needsFix);
 }
 function fillGroupSelect(){
   const sel = $('selGroup'); const v = sel.value;
@@ -1919,6 +1995,8 @@ $('fileUp').onchange = $('dirUp').onchange = e => {
 $('btnNewGroup').onclick = () => { const n = prompt('Group name', 'New group'); if (!n || !n.trim()) return; state.groups.push({id:uid(), name:n.trim(), tileIds:[]}); save(); render(); };
 $('search').oninput = e => { filter = e.target.value.trim().toLowerCase(); render(); };
 $('btnFav').onclick = () => { favOnly = !favOnly; render(); };
+$('btnNeeds').onclick = () => { needsFix = !needsFix; render(); };
+$('btnFix').onclick = () => runChecker();
 const size = $('size');
 size.oninput = () => { const old = wall.layout && wall.layout.d; document.documentElement.style.setProperty('--tile', size.value+'px'); localStorage.setItem(KEY+'.size', size.value); if (old) rescaleWall(old); };
 size.value = localStorage.getItem(KEY+'.size') || 220; size.oninput();
@@ -2035,7 +2113,7 @@ function switchBoard(id){
   if (saveT) flush();
   closePreview(false); queue.length = 0; finishRemovals(); dropCache();
   savePaused = false; unreadable = null; setWarn('load', ''); setWarn('save', '');
-  boardId = id; saveBoards(); state = load();
+  boardId = id; saveBoards(); state = load(); needsFix = false;
   fillBoardSelect(); render(); queuePeeks(); checkBackup(); sweepOrphans();
 }
 function newBoard(){

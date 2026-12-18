@@ -3,7 +3,7 @@
   "private": true,
   "description": "Tests for Mosaic Peek. The app itself is index.html and needs no build.",
   "scripts": {
-    "test": "node tools/csp-hash.js --check && node --test --test-concurrency=2 tests/*.test.js",
+    "test": "node tools/csp-hash.js --check && node --test --test-concurrency=2 tests/*.test.js checker/test/*.test.mjs",
     "csp": "node tools/csp-hash.js"
   },
   "devDependencies": {

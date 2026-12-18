@@ -58,6 +58,7 @@ Later: gallery view, tags, photo editing (stages 2-4 of docs/superpowers/specs/2
 ```text
 mosaic-windows/
 ├── index.html   # the whole app: HTML + CSS + JS, served by GitHub Pages from the repo root
+├── checker/     # the link checker Worker behind "Fix these for me?" (deploy steps: checker/README.md)
 ├── README.md
 └── CLAUDE.md    # agent handoff
 ```

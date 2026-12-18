@@ -38,7 +38,8 @@ const goto = (page, url) => load(page, () => page.goto(url));
 const reload = page => load(page, () => page.reload());
 
 // A fresh page with an empty board. `errors` collects page errors and any Content-Security-Policy refusal.
-async function openApp(browser, { seed, route } = {}){
+// `app` opens another copy of the page (a file:// URL), such as one pointed at a link checker.
+async function openApp(browser, { seed, route, app = APP } = {}){
   const ctx = await browser.newContext({ acceptDownloads:true });
   const outside = [];
   await ctx.route(/^https?:/, r => { outside.push(r.request().url()); return route ? route(r) : r.abort(); });
@@ -48,7 +49,7 @@ async function openApp(browser, { seed, route } = {}){
   page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|Refused/i.test(m.text())) errors.push(m.text()); });
   page.answer = null; // what the next prompt() gets
   page.on('dialog', d => { dialogs.push({ type:d.type(), message:d.message() }); d.type() === 'prompt' ? d.accept(page.answer ?? undefined) : d.accept(); });
-  await goto(page, APP);
+  await goto(page, app);
   await page.evaluate(([k, s]) => { localStorage.clear(); if (s) localStorage.setItem(k, typeof s === 'string' ? s : JSON.stringify(s)); }, [KEY, seed || null]);
   await reload(page);
   return { ctx, page, errors, dialogs, outside };
