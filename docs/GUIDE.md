@@ -35,6 +35,8 @@ Mosaic Peek is a wall of mini windows. Each tile is something you saved or start
 
 Screenshots come from two free services. Microlink takes the first 5 each day (its limit without a key, confirmed from its response headers on October 30, 2026); after that, and for any page Microlink can't capture, thum.io fills in (1,000 free image loads a month, no sign-up). A brand-new thum.io screenshot may first show a "loading" picture; reload the page a minute later. The plan's own screenshot server (Phase 1) replaces both.
 
+Some sites answer screenshot services with a bot check ("Just a moment...", "Checking your browser"). When Microlink reports one (the page's status code, a `cf-mitigated: challenge` header, or a challenge title), the tile shows its title and icon with "site shows a bot check" instead of a screenshot of the wall. thum.io returns only an image, so a bot check in a thum.io screenshot can't be spotted; ↻ on the tile asks Microlink again.
+
 ### 1.4 The three views
 
 | View | Use it for | Controls |
