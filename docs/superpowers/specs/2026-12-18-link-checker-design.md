@@ -1,8 +1,8 @@
 # "Fix these for me?" link checker: plan (issue #11)
 
-Status: draft for review, Dec 18, 2026. No code yet.
+Status: decision 1 made Dec 18, 2026 (Worker + Microlink). Stage 1 built (same PR); stages 2 to 5 to do.
 
-**Next action for Kyle:** read "Decisions for you" at the end and pick one option for each.
+**Next action for Kyle:** try stage 1 (a broken link shows its code; click it), then answer decisions 2 to 4 at the end. Decision 2 (Cloudflare account) blocks stage 2.
 
 ## What issue #11 asks for
 
@@ -230,7 +230,7 @@ Every stage that edits the inline `<script>` runs `npm run csp`. Tests use the `
 
 ## Decisions for you
 
-1. **Checker:**
+1. **Checker:** decided Dec 18, 2026: **B + A**.
    - **B + A** (recommended): a free Cloudflare Worker, plus recording Microlink's status for free.
    - **A only:** no new account, but at most a few checks a day.
    - **Neither yet:** just do stage 1 and the file errors.
