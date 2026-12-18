@@ -61,3 +61,46 @@ test('a private tile and a private group are never sent anywhere', async () => {
   assert.ok(!outside.slice(n).some(u => u.includes('public.example')), 'after it was made private, the public tile is not requested again');
   assert.equal(await page.locator('.tile', { hasText:'secret-group.example' }).locator('.st').textContent(), '🔒 private: no preview');
 });
+
+// Issue #10: a site that answers with a bot check gets a title-and-icon card, not a screenshot of the wall.
+// Microlink's JSON carries the page's own status code, headers and (with meta) title; these mirror that shape.
+test('a bot-check page shows a title card instead of its screenshot, and is not sent to thum.io', async () => {
+  const shot = n => ({ screenshot:{ url:`https://img.microlink.example/${n}.png` } });
+  const answers = {
+    'https://cf.example/': { status:'success', statusCode:403, headers:{ server:'cloudflare', 'cf-mitigated':'challenge' }, data:{ title:'Just a moment...', ...shot('cf') } },
+    'https://wall.example/': { status:'success', statusCode:200, headers:{}, data:{ title:'Checking your browser before accessing wall.example', ...shot('wall') } },
+    'https://fine.example/': { status:'success', statusCode:200, headers:{ server:'cloudflare' }, data:{ title:'Fine Example', ...shot('fine') } },
+  };
+  const route = r => {
+    const u = r.request().url();
+    if (u.startsWith('https://api.microlink.io/')){
+      const target = new URL(u).searchParams.get('url');
+      const a = answers[new URL(target).href]; // the app may drop the trailing slash; URL() puts it back
+      return r.fulfill({ contentType:'application/json', body:JSON.stringify(a || { status:'fail' }) });
+    }
+    return r.fulfill({ contentType:'image/png', body:PNG });
+  };
+  const { page, outside, errors } = await openApp(browser, { route });
+  await addText(page, Object.keys(answers).join('\n'));
+  await page.waitForFunction(() => !/loading/.test(document.querySelector('#stats').textContent));
+  const b = await saved(page);
+  const by = host => tiles(b).find(t => t.url.includes(host));
+  for (const h of ['cf.example', 'wall.example']){
+    assert.equal(by(h).peek, 'blocked', h);
+    assert.equal(by(h).shot, '', h);
+  }
+  assert.equal(by('fine.example').peek, 'ok');
+  assert.equal(by('fine.example').shot, 'https://img.microlink.example/fine.png');
+  assert.ok(!outside.some(u => u.startsWith('https://image.thum.io/')), 'no thum.io fallback for a bot check');
+  assert.ok(!outside.some(u => /img\.microlink\.example\/(cf|wall)/.test(u)), 'the wall screenshot is never loaded');
+
+  // the card survives a reload: icon, title and a note, no screenshot
+  await reload(page);
+  const card = page.locator(`.tile[data-id="${by('cf.example').id}"] .peek`);
+  await card.locator('.ph.blocked').waitFor();
+  assert.equal(await card.locator('img.shot').count(), 0);
+  assert.equal(await card.locator('.ph img').count(), 1);
+  assert.equal(await card.locator('.dom').textContent(), 'cf.example');
+  assert.match(await card.locator('.st').textContent(), /bot check/);
+  assert.deepEqual(errors, []);
+});
