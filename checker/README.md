@@ -19,7 +19,7 @@ Figures from Cloudflare's [limits page](https://developers.cloudflare.com/worker
 - It only answers the Mosaic Peek page (`https://thiccolasscage.github.io`). Browsers enforce this. A script can fake that header, so the rules below are what actually limit it.
 - It only fetches `http(s)` links on normal ports. It never contacts your own network (`localhost`, `192.168.x.x`, `10.x.x.x`, `.local` names and so on), and it checks again after every redirect.
 - At most 20 links a request, 5 redirects a link, 8 seconds a fetch.
-- It reads only the status, never the page itself, and it **logs nothing**, so your links don't end up in Cloudflare's logs.
+- It reads only the status, never the page itself. It **logs nothing**, and `wrangler.toml` turns Cloudflare's logs and traces off for this Worker. That matters because Cloudflare turns logging on for new Workers by default, and its traces record the full address of every link a Worker fetches.
 
 ## Steps (Windows PC, PowerShell)
 
