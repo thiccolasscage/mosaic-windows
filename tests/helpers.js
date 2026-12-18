@@ -81,5 +81,9 @@ async function restore(page, board){
 }
 async function menu(page, id){ await page.click('#menu summary'); await page.click('#' + id); }
 const tiles = b => Object.values(b.tiles);
+// A 1x1 PNG with `tag` after its end: browsers still show it, and each tag gives different bytes. Real screenshots of
+// different sites differ, and the app reads the same thum.io bytes for two sites as thum.io's stand-in picture.
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const shotPng = tag => Buffer.concat([PNG1, Buffer.from(String(tag))]);
 
-module.exports = { APP, KEY, launch, goto, reload, openApp, stored, saved, addText, addFile, restore, menu, tiles };
+module.exports = { APP, KEY, launch, goto, reload, openApp, stored, saved, addText, addFile, restore, menu, tiles, shotPng };

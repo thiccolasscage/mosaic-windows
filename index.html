@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mosaic Peek</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hPcEIyM8sqBbKEp6F1LbCCE/ULMlngIqSOTIbmnlH80='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-cR+L2BLo+bhTcEqIalBpAm+Y7fYDr4K69del7y0u260='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io https://image.thum.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f1115">
 <meta name="description" content="A mosaic of mini windows for links, unfinished projects, to-dos, files and songs.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -67,6 +67,8 @@ body.dropping main{outline:2px dashed var(--acc);outline-offset:-8px;border-radi
 #pvCheck #pvDesc{flex:1;min-width:200px}
 .peek{aspect-ratio:16/10;background:var(--well);display:flex;align-items:center;justify-content:center;position:relative}
 .peek img.shot{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+img.shot[data-thum]:not([src]){display:none!important}
+img.shot[data-thum][src]~.ph{display:none}
 .ph,.note{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mute);font-size:12px;text-align:center;padding:8px;width:100%;height:100%;justify-content:center;background:linear-gradient(135deg,hsl(var(--h,220) 30% var(--phL)),hsl(var(--h,220) 30% var(--phD)))}
 .ph img{width:40px;height:40px;border-radius:8px;background:#fff1}
 .ph .dom{color:var(--fg);font-weight:600;font-size:13px;word-break:break-all}
@@ -316,7 +318,8 @@ const UNGROUPED = 'ungrouped';
 // tells a bot-check page apart from the site itself.
 const MICROLINK = u => `https://api.microlink.io/?url=${encodeURIComponent(u)}&screenshot=true&meta=true`;
 // Fallback when Microlink's keyless quota (5 a day per network) is spent or it can't capture a page:
-// thum.io serves the screenshot itself as an image (1,000 free loads a month, cached by the browser for a day).
+// thum.io serves the screenshot itself as an image (1,000 free loads a month, cached by the browser for a day); the app
+// downloads it once and keeps it on this device (see "saved previews").
 const THUMIO = u => `https://image.thum.io/get/width/800/crop/600/${u}`;
 function useThumio(t){ t.shot = THUMIO(t.url); t.peek = 'ok'; t.via = 'thum'; }
 // Did Microlink land on an anti-bot page ("Just a moment...", "Checking your browser") instead of the site? Its JSON
@@ -949,6 +952,132 @@ function fillThumbs(){
 }
 new MutationObserver(() => { if (!thumbsQueued){ thumbsQueued = true; queueMicrotask(fillThumbs); } }).observe(document.body, { childList:true, subtree:true });
 
+// ---------- saved previews (thum.io) ----------
+// thum.io allows 1,000 free loads a month, so each link's picture is downloaded once and kept on this device, keyed by
+// the link: { blob, sig, host, at }, where sig is the CRC-32 and size of the bytes. Once the free loads are used up,
+// thum.io sends one stand-in picture ("Image not authorized") for every link. Two different sites can't have
+// byte-identical screenshots, so a sig seen for a second host is that picture: it is remembered (BAD_SHOTS), never
+// kept, and its tiles go to 'limited', which Retry previews fetches again, skipping the browser's day-long copy.
+// Pictures are fetched only for tiles near the screen. Plan: docs/superpowers/plans/2026-12-18-saved-previews.md
+const SDB = 'mosaicPeek.shots', BAD_SHOTS = 'mosaicPeek.badShots', SHOT_JOBS = 3;
+let sdbP = null;
+function sdb(){
+  if (!sdbP) sdbP = new Promise((res, rej) => {
+    if (!window.indexedDB){ rej(new Error('This browser has no storage for previews')); return; }
+    const r = indexedDB.open(SDB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('shots').createIndex('sig', 'sig');
+    r.onsuccess = () => { const db = r.result; db.onversionchange = () => { db.close(); sdbP = null; }; res(db); };
+    r.onerror = () => rej(r.error);
+    r.onblocked = () => rej(new Error('Preview storage is busy in another tab'));
+  }).catch(e => { sdbP = null; throw e; });
+  return sdbP;
+}
+function sdo(mode, work){
+  return sdb().then(db => new Promise((res, rej) => {
+    const tx = db.transaction('shots', mode); let out;
+    tx.oncomplete = () => res(out instanceof IDBRequest ? out.result : out);
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error || new DOMException('Storage write was cancelled', 'AbortError'));
+    try { out = work(tx.objectStore('shots')); } catch(e){ try { tx.abort(); } catch(_){} rej(e); }
+  }));
+}
+const shotGet = url => sdo('readonly', st => st.get(url));
+const shotPut = (url, rec) => sdo('readwrite', st => { st.put(rec, url); });
+const shotDel = urls => sdo('readwrite', st => { for (const u of urls) st.delete(u); });
+const shotsBySig = sig => sdo('readonly', st => { const out = [], c = st.index('sig').openCursor(IDBKeyRange.only(sig)); c.onsuccess = () => { const cur = c.result; if (!cur) return; out.push({ url:cur.primaryKey, host:cur.value.host }); cur.continue(); }; return out; });
+const shotKeys = () => sdo('readonly', st => { const out = [], c = st.openCursor(); c.onsuccess = () => { const cur = c.result; if (!cur) return; out.push({ url:cur.primaryKey, at:cur.value.at || 0 }); cur.continue(); }; return out; });
+
+const shotUrls = new Map();  // link → Promise<blob: URL | null>, for this page
+const freshShots = new Set(); // links whose next download skips the browser's copy (a retry)
+const seenSigs = new Map();   // sig → { host, urls } of pictures downloaded since this page loaded
+const badShots = new Set((() => { try { const a = JSON.parse(localStorage.getItem(BAD_SHOTS)); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch(e){ return []; } })());
+let shotJobs = 0, warnedStandIn = false; const shotWait = [];
+const shotSlot = () => new Promise(res => { if (shotJobs < SHOT_JOBS){ shotJobs++; res(); } else shotWait.push(res); });
+function shotDone(){ const next = shotWait.shift(); if (next) next(); else shotJobs--; }
+const thumTiles = url => Object.values(state.tiles).filter(t => isWeb(t) && t.url === url && t.via === 'thum');
+const wantsShot = url => thumTiles(url).some(t => t.peek === 'ok' && !isPrivate(t));
+
+function thumShot(t){
+  let p = shotUrls.get(t.url);
+  if (!p){ p = keptOrDownload(t.url).then(b => b ? URL.createObjectURL(b) : null, () => null); shotUrls.set(t.url, p); }
+  return p;
+}
+function dropShot(url){ const p = shotUrls.get(url); if (!p) return; shotUrls.delete(url); p.then(u => { if (u) setTimeout(() => URL.revokeObjectURL(u), 1000); }); }
+// A retry: forget the kept picture so the next download is fresh.
+function forgetShot(url){ if (!url) return; dropShot(url); freshShots.add(url); shotDel([url]).catch(() => {}); }
+function setShotPeek(url, peek){
+  dropShot(url);
+  for (const t of thumTiles(url)){ if (t.peek !== 'ok') continue; t.peek = peek; t.shot = ''; refreshTile(t.id); }
+  save(); updateStats();
+}
+function standIn(sig, urls){
+  if (sig){ badShots.add(sig); try { localStorage.setItem(BAD_SHOTS, JSON.stringify([...badShots].slice(-20))); } catch(e){} }
+  shotDel(urls).catch(() => {});
+  for (const u of urls) setShotPeek(u, 'limited');
+  if (!warnedStandIn){ warnedStandIn = true; toast("thum.io's free previews are used up for now. Saved previews still show; try ↻ Retry previews later."); }
+}
+async function keptOrDownload(url){
+  if (!freshShots.has(url)){ const r = await shotGet(url).catch(() => null); if (r && r.blob) return r.blob; }
+  await shotSlot();
+  try { return wantsShot(url) ? await download(url) : null; } finally { shotDone(); }
+}
+async function download(url){
+  const fresh = freshShots.delete(url), h = host(url);
+  let r, blob;
+  try { r = await fetch(THUMIO(url), { cache:fresh ? 'reload' : 'default', credentials:'omit' }); blob = r.ok ? await r.blob() : null; }
+  catch(e){ setShotPeek(url, 'fail'); return null; }
+  if (!r.ok || !/^image\//i.test(blob.type || r.headers.get('content-type') || '')){
+    if ([401, 402, 403, 429].includes(r.status) || r.ok) standIn(null, [url]); else setShotPeek(url, 'fail');
+    return null;
+  }
+  const sig = (await crcOf(blob)).toString(16) + ':' + blob.size;
+  if (badShots.has(sig)){ standIn(sig, [url]); return null; }
+  const kept = (await shotsBySig(sig).catch(() => [])).filter(x => x.host !== h).map(x => x.url), seen = seenSigs.get(sig);
+  if (kept.length || (seen && seen.host !== h)){ standIn(sig, [...new Set([url, ...kept, ...(seen ? seen.urls : [])])]); return null; }
+  if (seen) seen.urls.add(url); else seenSigs.set(sig, { host:h, urls:new Set([url]) });
+  const test = URL.createObjectURL(blob);
+  try { await loadImg(test); } catch(e){ setShotPeek(url, 'fail'); return null; } finally { URL.revokeObjectURL(test); }
+  if (wantsShot(url)) await shotPut(url, { blob, sig, host:h, at:Date.now() }).catch(() => {}); // full storage: shown, not kept
+  return blob;
+}
+function fillShot(im){
+  const t = state.tiles[im.dataset.thum];
+  if (!t || !isWeb(t) || isPrivate(t) || t.via !== 'thum' || t.peek !== 'ok') return;
+  thumShot(t).then(u => { if (u && im.isConnected) im.src = u; });
+}
+// The picture is hidden until it loads, and hidden things never come on screen, so the card beside it is watched.
+const shotFor = new WeakMap(); // watched card → its picture
+const shotIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => {
+  for (const e of es){
+    const im = shotFor.get(e.target);
+    if (e.isIntersecting && im){ shotIO.unobserve(e.target); fillShot(im); } else if (!e.target.isConnected) shotIO.unobserve(e.target);
+  }
+}, { rootMargin:'600px' }) : null;
+let shotsQueued = false;
+function wireShots(){
+  shotsQueued = false;
+  for (const im of document.querySelectorAll('img.shot[data-thum]:not([data-w])')){
+    im.dataset.w = '1'; const card = im.nextElementSibling;
+    if (shotIO && card){ shotFor.set(card, im); shotIO.observe(card); } else fillShot(im);
+  }
+}
+new MutationObserver(() => { if (!shotsQueued){ shotsQueued = true; queueMicrotask(wireShots); } }).observe(document.body, { childList:true, subtree:true });
+// Pictures no board uses (their tiles were removed or edited). Only when every board can be read, and never for
+// pictures under 10 minutes old, so a tile added in another tab and not saved yet keeps its picture.
+async function sweepShots(){
+  if (unreadable != null || savePaused) return;
+  const used = new Set(Object.values(state.tiles).map(t => t.url));
+  for (const b of boards){
+    let s; try { s = JSON.parse(localStorage.getItem(boardKey(b.id)) || 'null'); } catch(e){ return; }
+    if (s && (typeof s !== 'object' || (s.tiles && typeof s.tiles !== 'object'))) return;
+    for (const t of Object.values(s && s.tiles || {})) if (t && typeof t.url === 'string') used.add(t.url);
+  }
+  let keys; try { keys = await shotKeys(); } catch(e){ return; }
+  const old = Date.now() - 600000, gone = keys.filter(k => !used.has(k.url) && k.at < old).map(k => k.url);
+  if (gone.length) await shotDel(gone).catch(() => {});
+  window.__mpShotsSwept = true;
+}
+
 // ---------- file viewers (full-screen preview) ----------
 let pvShown = null, pvObj = null; // the file tile whose viewer is showing, and its object URL
 function revokePv(){ if (pvObj){ URL.revokeObjectURL(pvObj); pvObj = null; } }
@@ -1320,7 +1449,7 @@ const queue = []; let active = 0; let limitedUntil = 0;
 function queuePeeks(retry=false){
   for (const t of Object.values(state.tiles)){
     if (!isWeb(t) || isPrivate(t)) continue;
-    if (t.peek === 'none' || (retry && (t.peek==='fail'||t.peek==='limited'))) { if (!queue.includes(t.id)) { queue.push(t.id); t.peek='queued'; } }
+    if (t.peek === 'none' || (retry && (t.peek==='fail'||t.peek==='limited'))) { if (!queue.includes(t.id)) { if (t.peek !== 'none') forgetShot(t.url); queue.push(t.id); t.peek='queued'; } }
   }
   if (retry) limitedUntil = 0;
   pump(); updateStats();
@@ -1503,11 +1632,12 @@ function peekInner(t){
   if (isFile(t)) return fileCard(t);
   if (isNote(t)) return noteCard(t);
   if (isPrivate(t)) return `<div class="ph" style="--h:${hue(host(t.url))}"><div class="lt">${esc(host(t.url).charAt(0).toUpperCase())}</div><div class="dom">${esc(host(t.url))}</div><div class="st">🔒 private: no preview</div></div>`;
+  if (t.peek==='ok' && t.via==='thum') return `<img class="shot" alt="" data-thum="${esc(t.id)}">` + phCard(t, 'loading preview…');
   if (t.peek==='ok' && t.shot) return `<img class="shot" loading="lazy" alt="" src="${esc(t.shot)}" data-shot="${esc(t.id)}">`;
   if (t.peek==='blocked') return `<div class="ph blocked" style="--h:${hue(host(t.url))}"><img alt="" src="${FAVICON(host(t.url))}"><div class="pt">${esc(label(t))}</div><div class="dom">${esc(host(t.url))}</div><div class="st">site shows a bot check: no preview</div></div>`;
-  const st = {none:'', queued:'queued…', pending:'capturing…', fail:'no preview', limited:'preview rate-limited'}[t.peek] || '';
-  return `<div class="ph" style="--h:${hue(host(t.url))}"><img alt="" src="${FAVICON(host(t.url))}"><div class="dom">${esc(host(t.url))}</div><div class="st">${st}</div></div>`;
+  return phCard(t, {none:'', queued:'queued…', pending:'capturing…', fail:'no preview', limited:'free previews used up · ↻ to retry'}[t.peek] || '');
 }
+const phCard = (t, st) => `<div class="ph" style="--h:${hue(host(t.url))}"><img alt="" src="${FAVICON(host(t.url))}"><div class="dom">${esc(host(t.url))}</div><div class="st">${st}</div></div>`;
 function tileEl(t){
   const el = document.createElement('div'); el.className='tile' + (t.done?' done':''); el.draggable=true; el.dataset.id=t.id; el.title=t.url||label(t);
   const sub = isFile(t) ? fmtSize(t.file.size) : isNote(t) ? (t.url ? linkName(t.url) : 'note') : host(t.url);
@@ -1519,7 +1649,7 @@ function tileEl(t){
   const fav = btn(t.fav?'★':'☆', () => { t.fav = !t.fav; save(); render(); }); fav.title = t.fav ? 'Unfavourite' : 'Favourite';
   acts.append(fav);
   if (t.url){ const o = btn('↗', () => openTile(t.id)); o.title='Open in new tab'; acts.append(o); }
-  if (isWeb(t)){ const r = btn('↻', () => { t.peek='none'; t.shot=''; delete t.check; queuePeeks(); }); r.title='Re-capture preview (and check the link again)'; acts.append(r); }
+  if (isWeb(t)){ const r = btn('↻', () => { forgetShot(t.url); t.peek='none'; t.shot=''; delete t.check; queuePeeks(); }); r.title='Re-capture preview (and check the link again)'; acts.append(r); }
   const x = btn('✕', () => removeTile(t.id)); x.title='Remove'; acts.append(x);
   wireDrag(el, t);
   return el;
@@ -2095,7 +2225,7 @@ $('btnInstall').onclick = async () => {
 
 if (iOS || !('webkitdirectory' in $('dirUp'))) $('btnUpFolder').hidden = true; // iPhone picks photos and files, not folders
 setDrift(wall.drift);
-render(); queuePeeks(); checkBackup(); askPersist(); sweepOrphans();
+render(); queuePeeks(); checkBackup(); askPersist(); sweepOrphans(); setTimeout(sweepShots, 3000);
 if (Object.values(state.tiles).some(isFile)) checkSpace(true);
 })();
 </script>
