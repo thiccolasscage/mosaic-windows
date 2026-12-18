@@ -1,0 +1,25 @@
+# Mosaic Peek link checker. Deploy steps: README.md in this folder.
+# The name is new and separate from any other project's Worker; it only gets the free workers.dev address (no routes).
+name = "mosaic-link-checker"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+# Pages allowed to use the checker, comma-separated. Add "http://localhost:8080" to test a local copy.
+ALLOWED_ORIGINS = "https://thiccolasscage.github.io"
+
+# Keep checked links out of Cloudflare's logs: new Workers get logging on by default, and traces record the full
+# address of every fetch the Worker makes (seen in a local run on Dec 18, 2026). The code itself logs nothing.
+[observability]
+enabled = false
+
+[observability.logs]
+enabled = false
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+[observability.issues]
+enabled = false

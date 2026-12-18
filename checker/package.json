@@ -1,0 +1,6 @@
+{
+  "name": "mosaic-link-checker",
+  "private": true,
+  "type": "module",
+  "description": "The link checker Worker for Mosaic Peek. Deploy steps: README.md. Tests run from the repo root with npm test."
+}
