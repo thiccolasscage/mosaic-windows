@@ -12,22 +12,32 @@ async function launch(){ return chromium.launch(); }
 // writes reaches the browser, so a saved board looks lost even though it is still stored. After every load, check that
 // a value the page writes can be read from a second page in the same context; if not, load the page again. The app is
 // never told about this check, and the value is removed before the test goes on.
+// The probe page must share the page's origin: file:// pages use probe.html next to these tests, and pages served
+// over http use /tests/probe.html from the same server, so a test's http server must serve the repo root at '/'.
 const PROBE = 'file://' + path.join(__dirname, 'probe.html'), PROBE_KEY = 'test.storageProbe';
+const probeFor = page => page.url().startsWith('file:') ? PROBE : new URL('/tests/probe.html', page.url()).href;
 async function connected(page){
-  const token = String(Math.random());
+  const token = String(Math.random()), url = probeFor(page);
   await page.evaluate(([k, v]) => localStorage.setItem(k, v), [PROBE_KEY, token]);
   try {
     for (let i = 0; i < 2; i++){ // the probe page can lose the same race, so a miss is checked with a fresh one
       const probe = await page.context().newPage();
-      try { await probe.goto(PROBE); if (await probe.evaluate(k => localStorage.getItem(k), PROBE_KEY) === token) return true; }
+      try {
+        await probe.goto(url);
+        // Offline, the service worker answers a page it has not saved with the app itself: never probe from that.
+        if (await probe.title() !== 'probe') throw new Error(`the storage probe did not load at ${url} (got "${await probe.title()}")`);
+        if (await probe.evaluate(k => localStorage.getItem(k), PROBE_KEY) === token) return true;
+      }
       finally { await probe.close(); }
     }
     return false;
   } finally { await page.evaluate(k => localStorage.removeItem(k), PROBE_KEY); }
 }
-async function load(page, go){
+// `ready` (optional) runs after each load and before the check, for a page that must finish something first.
+async function load(page, go, ready){
   for (let i = 1; ; i++){
     await go();
+    if (ready) await ready();
     if (await connected(page)) return;
     if (i === 5) throw new Error('localStorage was not connected after 5 page loads');
     process.stderr.write(`note: Chromium did not connect ${page.url()} to localStorage; loading it again\n`);
@@ -82,4 +92,4 @@ async function restore(page, board){
 async function menu(page, id){ await page.click('#menu summary'); await page.click('#' + id); }
 const tiles = b => Object.values(b.tiles);
 
-module.exports = { APP, KEY, launch, goto, reload, openApp, stored, saved, addText, addFile, restore, menu, tiles };
+module.exports = { APP, KEY, launch, load, goto, reload, openApp, stored, saved, addText, addFile, restore, menu, tiles };
