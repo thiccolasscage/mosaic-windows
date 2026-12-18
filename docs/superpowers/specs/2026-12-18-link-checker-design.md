@@ -1,8 +1,8 @@
 # "Fix these for me?" link checker: plan (issue #11)
 
-Status: all 4 decisions made Dec 18, 2026. Stage 1 built (same PR); stages 2 to 5 to do.
+Status: all 4 decisions made Dec 18, 2026. Stage 1 built (PR #17). Stage 2 built (Worker code, deploy steps, button), waiting on Kyle's deploy; stages 3 to 5 to do.
 
-**Next action for Kyle:** try stage 1 (a broken link shows its code; click it), then review the proposed new codes (table under "Starting error list"). Stage 2 needs the Worker deployed from your existing Cloudflare account.
+**Next action for Kyle:** deploy the Worker by following [checker/README.md](../../../checker/README.md) steps 1 to 7, then send Claude its address and the step 6 test table. Claude then runs `node tools/set-checker.js <address>`, which adds it to `connect-src`. Also still open: review the proposed new codes (table under "Starting error list").
 
 ## What issue #11 asks for
 
@@ -46,10 +46,12 @@ I checked the figures below on Dec 18, 2026. I could reach Microlink's docs and 
   - It follows redirects and returns `{url, status, finalUrl, error}`.
   - It sends `Access-Control-Allow-Origin` only for the Pages origin.
   - The app adds the Worker's origin to `connect-src`.
-- **Free limits** (**unverified**, [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Feb 2026 subrequest change](https://developers.cloudflare.com/changelog/2026-02-11-subrequests-limit/)):
-  - **100,000 requests a day**, reset at 00:00 UTC.
+- **Free limits** (checked Dec 18, 2026 against the docs' source on GitHub, `cloudflare/cloudflare-docs`: [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), [Feb 2026 subrequest change](https://developers.cloudflare.com/changelog/2026-02-11-subrequests-limit/)):
+  - **100,000 requests a day**, reset at midnight UTC.
   - **10 ms CPU** per request. Time spent waiting on `fetch()` doesn't count.
-  - **50 outbound subrequests per request**, so batches stay at 40 or fewer, leaving room for redirects.
+  - **50 outside subrequests per request, and each redirect hop counts.** The Feb 2026 change lifted the limit only on paid plans; the free plan stays at 50.
+  - **6 connections waiting for headers at once**; more are queued.
+  - Because one link can take several fetches (HEAD, then GET, then redirects), 40 links don't fit in 50. Stage 2 sends **10 links a batch**. The Worker reserves 2 fetches per link, keeps a budget of 45, and answers `later` for links it had no room for; the app sends those again.
   - The paid plan is widely quoted at **$5/month** (unverified).
   - A personal board of a few hundred links fits easily in the free plan.
 - **Safety rules the Worker must follow.** An open URL fetcher can be abused, so the Worker must:
@@ -124,6 +126,8 @@ The app's list starts as Kyle's table. "Retry helps" comes from the guide's habi
 | REFUSED | The server turned the connection away | Wait and check again later; if it keeps happening the site may be gone | Yes | Try later |
 | ERATE | Microlink's free daily checks are used up (the link itself may be fine) | Nothing to fix: it checks again tomorrow | Yes | Not checked |
 | CHECKER-DOWN | The link checker couldn't be reached | Nothing to fix on the link: try the check again later | Yes | Not checked |
+| NETWORK | The site couldn't be reached, for a reason the checker can't name (added with stage 2) | Open it yourself; if it fails there too, wait and check again later | Sometimes | Try later |
+| REDIRECTS | The link sends you round more than 5 redirects, or in a loop (added with stage 2) | Open it in your browser; if it loops there too, find the page's current address | No | Broken |
 | FILE-UNREADABLE | The file couldn't be read | Open it on your device to make sure it isn't damaged; for a CSV or text file, save it again as UTF-8 and reload | No | — |
 | FILE-NO-SCHEME | Some lines look like links but have no `https://` | Let the app add `https://` to them, or fix them in the file | No | — |
 | STORAGE-FULL | This device's storage for the app is full | Export a backup, then remove large files | No | — |
@@ -221,11 +225,12 @@ These messages are already in the app (as of this plan). Each would get a code, 
    - Add the `ERRORS` table and the tile badges.
    - Add the fix panel with Edit link, archive link and "Ask me" only.
    - No new services, no CSP change.
-2. **Checker Worker.**
-   - Add `checker/` with its safety rules and its own tests.
-   - Kyle deploys it from his existing Cloudflare account, following the steps Claude writes.
-   - Add the Worker origin to `connect-src`.
-   - Add the "Fix these for me?" button, with batches of 40 or fewer and 2 batches at a time.
+2. **Checker Worker.** Built Dec 18, 2026, except the deploy.
+   - `checker/` holds the Worker (`src/check.js`, entry point `src/index.js`), its safety rules, its tests (`checker/test/`, run by `npm test`) and the deploy steps (`checker/README.md`). Checked with wrangler 4.176.0: `deploy --dry-run` builds, and `wrangler dev` ran it in Cloudflare's runtime here.
+   - Kyle deploys it from his existing Cloudflare account. **Waiting on Kyle.**
+   - `tools/set-checker.js <address>` sets `CHECKER` in the page and adds the Worker origin to `connect-src`. **Not run yet: needs the address.**
+   - The header's **🩺 Fix these for me?** button checks the web links on view (search and ☆ narrow it; private tiles are never sent), 10 a batch, 2 batches at a time. Problems then show under a **⚠ Needs fixing (N)** chip that filters the board. Without a checker the button says it isn't set up.
+   - The Worker's network codes (`TIMEOUT`, `DNS`, `TLS`, `REFUSED`, `NETWORK`, `REDIRECTS`) go on tiles as codes but not into `ERRORS`, because decision 3 holds them for Kyle's review. Until then a tile shows them as "isn't in the error list yet". How Cloudflare reports a domain that doesn't exist is unverified (the `DNS` mapping is a best guess); the step 6 test after deploy shows it.
 3. **Smart fixes.** https, new address, www, tracking cleanup, and "Fix all the easy ones" with Undo.
 4. **Growing list.**
    - Unknown-code capture, local descriptions, "Copy new codes".

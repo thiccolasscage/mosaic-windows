@@ -48,7 +48,8 @@ const goto = (page, url) => load(page, () => page.goto(url));
 const reload = page => load(page, () => page.reload());
 
 // A fresh page with an empty board. `errors` collects page errors and any Content-Security-Policy refusal.
-async function openApp(browser, { seed, route } = {}){
+// `app` opens another copy of the page (a file:// URL), such as one pointed at a link checker.
+async function openApp(browser, { seed, route, app = APP } = {}){
   const ctx = await browser.newContext({ acceptDownloads:true });
   const outside = [];
   await ctx.route(/^https?:/, r => { outside.push(r.request().url()); return route ? route(r) : r.abort(); });
@@ -58,7 +59,7 @@ async function openApp(browser, { seed, route } = {}){
   page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|Refused/i.test(m.text())) errors.push(m.text()); });
   page.answer = null; // what the next prompt() gets
   page.on('dialog', d => { dialogs.push({ type:d.type(), message:d.message() }); d.type() === 'prompt' ? d.accept(page.answer ?? undefined) : d.accept(); });
-  await goto(page, APP);
+  await goto(page, app);
   await page.evaluate(([k, s]) => { localStorage.clear(); if (s) localStorage.setItem(k, typeof s === 'string' ? s : JSON.stringify(s)); }, [KEY, seed || null]);
   await reload(page);
   return { ctx, page, errors, dialogs, outside };
@@ -91,5 +92,9 @@ async function restore(page, board){
 }
 async function menu(page, id){ await page.click('#menu summary'); await page.click('#' + id); }
 const tiles = b => Object.values(b.tiles);
+// A 1x1 PNG with `tag` after its end: browsers still show it, and each tag gives different bytes. Real screenshots of
+// different sites differ, and the app reads the same thum.io bytes for two sites as thum.io's stand-in picture.
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const shotPng = tag => Buffer.concat([PNG1, Buffer.from(String(tag))]);
 
-module.exports = { APP, KEY, launch, load, goto, reload, openApp, stored, saved, addText, addFile, restore, menu, tiles };
+module.exports = { APP, KEY, launch, load, goto, reload, openApp, stored, saved, addText, addFile, restore, menu, tiles, shotPng };
