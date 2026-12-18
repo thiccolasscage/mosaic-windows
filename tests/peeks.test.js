@@ -91,6 +91,10 @@ test('a bot-check page shows a title card instead of its screenshot, and is not 
   }
   assert.equal(by('fine.example').peek, 'ok');
   assert.equal(by('fine.example').shot, 'https://img.microlink.example/fine.png');
+  // the wall's 403 is the wall's, not the site's: no link status is kept and no error badge is shown (issue #11)
+  assert.equal(by('cf.example').check, undefined);
+  assert.equal(by('fine.example').check.code, 200);
+  assert.equal(await page.locator('.tile .ec').count(), 0);
   assert.ok(!outside.some(u => u.startsWith('https://image.thum.io/')), 'no thum.io fallback for a bot check');
   assert.ok(!outside.some(u => /img\.microlink\.example\/(cf|wall)/.test(u)), 'the wall screenshot is never loaded');
 

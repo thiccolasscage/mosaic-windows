@@ -129,6 +129,7 @@ Known gap: tiles can't yet be opened with the keyboard alone (Tab and Enter). Th
 | A tile shows a "loading" picture | thum.io was still taking the screenshot. | Reload the page after a minute. |
 | Previews stop appearing late in the month | thum.io's 1,000 free loads a month may be used up. | Wait for the new month, or add thum.io's $1/month plan (Phase 1 builds a proper fix). |
 | A tile says "no preview" | Both services failed for that page. | In Mosaic view, hover the tile and press ↻ once. Some sites never allow it. |
+| A tile has a red or amber code (404, 503, …) | When Microlink took the screenshot, the page answered with that error. Red means the link itself looks dead; amber means it may work later or in your own browser. | Click the tile: the box under the picture says what the code means and offers Edit the link, Archived copy, Hide this warning, or a line to describe it into the notes. ↻ checks it again. |
 | ⊕ Install app shows steps instead of installing | The browser hasn't offered its install prompt yet, or the app is already installed. | Follow the steps it shows (Edge: ⋯, Apps, Install this site as an app), or look for Mosaic Peek in your Start menu. |
 | Board is empty after a while on iPhone | Safari deleted the site's data. | Restore your latest export. Export weekly from now on. |
 | Edits vanished with two tabs open | Other tabs refresh when you save, but editing in two tabs at once can overwrite. | Edit in one tab at a time. |

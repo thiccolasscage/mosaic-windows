@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mosaic Peek</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-QaX30hg1DloywrP6RlQ5GkMvKDetkGV9hDYUjOEb4zQ='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-hPcEIyM8sqBbKEp6F1LbCCE/ULMlngIqSOTIbmnlH80='; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' blob:; frame-src blob:; connect-src 'self' https://api.microlink.io; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#0f1115">
 <meta name="description" content="A mosaic of mini windows for links, unfinished projects, to-dos, files and songs.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -57,6 +57,14 @@ body.dropping main{outline:2px dashed var(--acc);outline-offset:-8px;border-radi
 .badge{position:absolute;bottom:6px;left:8px;display:flex;gap:4px;font-size:13px;pointer-events:none}
 .badge .s{color:var(--star);text-shadow:0 1px 2px #0008}
 .badge .k{color:var(--ok);text-shadow:0 1px 2px #0008}
+.ec{display:inline-block;font:700 11px/1 system-ui,sans-serif;padding:3px 6px;border-radius:6px;background:#ffb020;color:#241600;box-shadow:0 1px 3px #0006}
+.ec.v-broken{background:#c62828;color:#fff}
+#pvCheck{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-left:4px solid #ffb020;border-radius:10px;background:var(--panel)}
+#pvCheck.v-broken{border-left-color:#c62828}
+#pvCheck[hidden]{display:none}
+#pvCheck .ck-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+#pvCheck .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#pvCheck #pvDesc{flex:1;min-width:200px}
 .peek{aspect-ratio:16/10;background:var(--well);display:flex;align-items:center;justify-content:center;position:relative}
 .peek img.shot{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
 .ph,.note{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mute);font-size:12px;text-align:center;padding:8px;width:100%;height:100%;justify-content:center;background:linear-gradient(135deg,hsl(var(--h,220) 30% var(--phL)),hsl(var(--h,220) 30% var(--phD)))}
@@ -287,6 +295,7 @@ body.uploading{cursor:progress}
       <button class="primary" id="pvHand" title="Copy a brief for Claude about this item">Copy hand-off</button>
     </div>
     <div class="big" id="pvBig"></div>
+    <div id="pvCheck" role="region" aria-label="Link problem" hidden></div>
     <div class="fields">
       <input type="text" id="pvTitle" placeholder="Title">
       <input type="text" id="pvUrl" placeholder="Link (optional): https://…, file://…, spotify:…">
@@ -323,6 +332,33 @@ function botCheck(j){
   return BOT_TITLE.test(String(j.data && j.data.title || ''));
 }
 const FAVICON = d => `https://www.google.com/s2/favicons?domain=${encodeURIComponent(d)}&sz=64`;
+
+// ---------- error codes ("Fix these for me?", issue #11) ----------
+// Seeded from Kyle's Notion "Error code quick guide" (Start here / Reference, Nov 7, 2026); keep the two in step.
+// v = how a tile reads: broken (the link itself is dead), login, blocked (may still work in your browser),
+// network (your network's rule), later (the site is struggling: retrying helps). Plan: docs/superpowers/specs/2026-12-18-link-checker-design.md
+const ERRORS = {
+  400:{ m:'Bad request', todo:'Check what you typed or uploaded, then resend', v:'broken' },
+  401:{ m:'Unauthorized (login missing or expired)', todo:'Log out and back in, or reconnect the account', v:'login' },
+  403:{ m:'Forbidden (permission or block rule)', todo:"Don't retry. Check the account, try another network (cellular, VPN off). Still blocked: ask the owner or support", v:'blocked' },
+  404:{ m:'Not found', todo:'Check the URL for typos or search the site', v:'broken' },
+  407:{ m:'Proxy wants you to sign in', todo:'Sign in to the network or proxy', v:'network' },
+  429:{ m:'Too many requests', todo:'Stop clicking, wait 1 to 5 minutes, try once', v:'later' },
+  500:{ m:'Server crashed', todo:'Wait 5 minutes, refresh once, check the status page', v:'later' },
+  502:{ m:'Bad gateway', todo:'Wait a few minutes, refresh once, check the status page', v:'later' },
+  503:{ m:'Overloaded or down', todo:'Wait and retry later, check the status page', v:'later' },
+  504:{ m:'Gateway timeout', todo:'Wait a few minutes, refresh once, check the status page', v:'later' },
+};
+// The check a tile carries: { code, at, via, finalUrl?, hidden? }. A code is an HTTP status or, later, a name like DNS.
+const CHECK_CODE = c => (Number.isInteger(c) && c >= 100 && c <= 599) || (typeof c === 'string' && /^[A-Z][A-Z0-9-]{1,19}$/.test(c));
+const CHECK_VIA = ['microlink', 'checker'];
+// The problem a tile's check shows, or null when the link checked fine (2xx/3xx), was never checked, or was hidden.
+function problem(t){
+  const c = isWeb(t) && t.check;
+  if (!c || c.hidden || (Number.isInteger(c.code) && c.code < 400)) return null;
+  const e = ERRORS[c.code];
+  return { code:c.code, at:c.at, via:c.via, known:!!e, m:e ? e.m : 'Unknown code', todo:e ? e.todo : '', v:e ? e.v : 'unknown' };
+}
 const CONCURRENCY = 2;
 const $ = id => document.getElementById(id);
 
@@ -373,6 +409,14 @@ function load(){
 // text, and every link is re-checked, so a javascript: link can never reach Open.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 const str = v => typeof v === 'string' ? v : (typeof v === 'number' ? String(v) : '');
+// Only the fields a check needs, each checked: boards and backups can come from anywhere.
+function cleanCheck(c){
+  if (!c || typeof c !== 'object' || !CHECK_CODE(c.code) || !Number.isFinite(c.at) || !CHECK_VIA.includes(c.via)) return null;
+  const out = { code:c.code, at:c.at, via:c.via }, fin = typeof c.finalUrl === 'string' && normalize(c.finalUrl);
+  if (fin) out.finalUrl = fin;
+  if (c.hidden === true) out.hidden = true;
+  return out;
+}
 function sanitize(s){
   const tiles = {}, newId = {};
   for (const [key, raw] of Object.entries(s.tiles && typeof s.tiles === 'object' ? s.tiles : {})){
@@ -393,6 +437,7 @@ function sanitize(s){
       else { t.kind = 'note'; if (!t.title) t.title = t.url; t.url = OTHER_LINK.test(t.url) && !JUNK_LINK.test(t.url) ? t.url : ''; }
     } else if (t.url && (JUNK_LINK.test(t.url) || !OTHER_LINK.test(t.url))) t.url = '';
     if (t.shot && !/^https:\/\//i.test(t.shot)) t.shot = '';
+    t.check = t.kind === 'link' ? cleanCheck(raw.check) : null; if (!t.check) delete t.check;
     if (t.kind === 'note') t.peek = 'na';
     else if (t.peek === 'ok' && !t.shot) t.peek = 'none';
     else if (!['ok','fail','limited','blocked'].includes(t.peek)) t.peek = 'none';
@@ -1293,13 +1338,21 @@ function pump(){
 }
 async function fetchPeek(t){
   t.peek='pending'; refreshTile(t.id);
+  const asked = t.url;
   try {
     const ctrl = new AbortController(); const to = setTimeout(()=>ctrl.abort(), 25000);
     const r = await fetch(MICROLINK(t.url), { signal: ctrl.signal }); clearTimeout(to);
     if (r.status === 429){ limitedUntil = Date.now() + 10*60*1000; useThumio(t); toast("Microlink's free daily screenshots are used up; using thum.io for the rest."); return; }
     const j = await r.json().catch(()=>null);
     // A bot-check page: thum.io would only capture the same wall, so the tile shows its title and icon instead.
-    if (j && j.status === 'success' && botCheck(j)){ t.shot = ''; t.peek = 'blocked'; delete t.via; return; }
+    // Its 403/429/503 comes from the wall, not the site, so it isn't kept as the link's status.
+    if (j && j.status === 'success' && botCheck(j)){ t.shot = ''; t.peek = 'blocked'; delete t.via; delete t.check; return; }
+    // statusCode (top level, not in Microlink's docs) is the page's own HTTP status: "success" only means Microlink reached it.
+    if (j && j.status === 'success' && t.url === asked && Number.isInteger(j.statusCode) && CHECK_CODE(j.statusCode)){
+      t.check = { code:j.statusCode, at:Date.now(), via:'microlink' };
+      const fin = j.data && typeof j.data.url === 'string' && normalize(j.data.url);
+      if (fin && fin !== t.url) t.check.finalUrl = fin;
+    }
     const shot = j && j.status === 'success' && j.data && j.data.screenshot && j.data.screenshot.url;
     if (shot){ t.shot = shot; t.peek='ok'; t.via = 'microlink'; return; }
     if (j && /rate|limit/i.test(j.code||j.message||'')) limitedUntil = Date.now()+10*60*1000;
@@ -1458,14 +1511,15 @@ function peekInner(t){
 function tileEl(t){
   const el = document.createElement('div'); el.className='tile' + (t.done?' done':''); el.draggable=true; el.dataset.id=t.id; el.title=t.url||label(t);
   const sub = isFile(t) ? fmtSize(t.file.size) : isNote(t) ? (t.url ? linkName(t.url) : 'note') : host(t.url);
-  el.innerHTML = `<div class="peek">${peekInner(t)}<div class="badge">${t.fav?'<span class="s">★</span>':''}${t.done?'<span class="k">✓</span>':''}</div></div>
+  const p = problem(t);
+  el.innerHTML = `<div class="peek">${peekInner(t)}<div class="badge">${p?`<span class="ec v-${p.v}" title="${esc(p.code + ' · ' + p.m)}">${esc(p.code)}</span>`:''}${t.fav?'<span class="s">★</span>':''}${t.done?'<span class="k">✓</span>':''}</div></div>
     <div class="meta">${icon(t)}<div style="min-width:0;flex:1"><div class="t">${esc(label(t))}</div><div class="d">${esc(sub)}</div></div></div>
     <div class="acts"></div>`;
   const acts = el.querySelector('.acts');
   const fav = btn(t.fav?'★':'☆', () => { t.fav = !t.fav; save(); render(); }); fav.title = t.fav ? 'Unfavourite' : 'Favourite';
   acts.append(fav);
   if (t.url){ const o = btn('↗', () => openTile(t.id)); o.title='Open in new tab'; acts.append(o); }
-  if (isWeb(t)){ const r = btn('↻', () => { t.peek='none'; t.shot=''; queuePeeks(); }); r.title='Re-capture preview'; acts.append(r); }
+  if (isWeb(t)){ const r = btn('↻', () => { t.peek='none'; t.shot=''; delete t.check; queuePeeks(); }); r.title='Re-capture preview (and check the link again)'; acts.append(r); }
   const x = btn('✕', () => removeTile(t.id)); x.title='Remove'; acts.append(x);
   wireDrag(el, t);
   return el;
@@ -1482,7 +1536,7 @@ function refreshTile(id){
   const t = state.tiles[id]; if (!t) return;
   const el = board.querySelector(`.tile[data-id="${id}"]`);
   if (el && !el.classList.contains('dragging')) el.replaceWith(tileEl(t));
-  if (pvId === id && !isFile(t)) $('pvBig').innerHTML = peekInner(t);
+  if (pvId === id && !isFile(t)){ $('pvBig').innerHTML = peekInner(t); renderCheck(t); }
   board.querySelectorAll(`.wtile[data-id="${id}"]`).forEach(n => { n.querySelector('.wpk').innerHTML = peekInner(t); const c = n.querySelector('.wcap .t'); if (c) c.textContent = label(t); });
 }
 let dragId = null, lastDragEnd = 0;
@@ -1746,6 +1800,7 @@ function renderPreview(fields){
     $('pvUrl').value = t.url || '';
     $('pvNote').value = t.note || '';
   }
+  renderCheck(t);
   $('pvGroup').textContent = g ? `${g.name} · ${g.tileIds.length}` : '';
   const list = $('pvList'), strip = isPhoto(t); list.innerHTML = ''; list.classList.toggle('strip', strip);
   for (const id of sib){
@@ -1757,12 +1812,41 @@ function renderPreview(fields){
   }
   const on = list.querySelector('.on'); if (on && fields) on.scrollIntoView({ block:'nearest' });
 }
+// The link-problem box under a broken link: what the code means, what to do, and the fixes on offer.
+// Built only when the tile or its problem changes, so a half-typed description survives other edits.
+const checkDate = at => new Date(at).toLocaleDateString([], { month:'short', day:'numeric', year:'numeric' });
+function renderCheck(t){
+  const box = $('pvCheck'), p = problem(t), key = p ? `${t.id}|${p.code}|${p.at}` : '';
+  box.hidden = !p;
+  if (key === box.dataset.key) return;
+  box.dataset.key = key; box.className = p ? 'v-' + p.v : '';
+  if (!p){ box.innerHTML = ''; return; }
+  const via = { microlink:'Microlink', checker:'the link checker' }[p.via] || p.via;
+  box.innerHTML = `<div class="ck-h"><b>${esc(p.code)} · ${esc(p.m)}</b><span class="hint">checked ${esc(checkDate(p.at))} via ${esc(via)}</span></div>
+    <div>${p.known ? 'What to do: ' + esc(p.todo) : `${esc(p.code)} isn't in the error list yet. What is this link, and what should happen to it? Describe it below and it goes into the notes.`}</div>
+    <div class="row"><button data-ck="edit">✎ Edit the link</button><button data-ck="archive" title="Find saved copies on the Internet Archive's Wayback Machine">🏛 Archived copy</button><button data-ck="hide" title="The link works for you: stop flagging it until it's checked again">Hide this warning</button></div>
+    <div class="row"><input type="text" id="pvDesc" placeholder="Describe it: what is this, and what should happen to it?"><button id="pvDescSave">Save to notes</button></div>`;
+}
+$('pvCheck').addEventListener('click', e => {
+  const t = state.tiles[pvId], b = e.target.closest('button'); if (!t || !b || !t.check) return;
+  const p = problem(t);
+  if (b.dataset.ck === 'edit'){ $('pvUrl').focus(); $('pvUrl').select(); }
+  else if (b.dataset.ck === 'archive'){ if (safeLink(t.url)) window.open('https://web.archive.org/web/2*/' + t.url, '_blank', 'noopener'); }
+  else if (b.dataset.ck === 'hide'){ t.check.hidden = true; save(); refreshTile(t.id); renderPreview(false); }
+  else if (b.id === 'pvDescSave' && p){
+    const d = $('pvDesc').value.trim(); if (!d){ toast('Type a description first'); $('pvDesc').focus(); return; }
+    const line = `Link returned ${p.code}${p.known ? ` (${p.m})` : ''} on ${checkDate(p.at)}: ${d}`;
+    t.note = t.note.trim() ? t.note.trimEnd() + '\n\n' + line : line;
+    $('pvNote').value = t.note; $('pvDesc').value = ''; save(); toast('Saved to the notes');
+  }
+});
+$('pvCheck').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pvDesc'){ e.preventDefault(); $('pvDescSave').click(); } });
 function stepPreview(d){ const sib = pvSiblings(); if (sib.length < 2) return; const i = sib.indexOf(pvId); openPreview(sib[(i + d + sib.length) % sib.length]); }
 function setUrl(t, v){
   v = v.trim();
   const url = normalize(v);
-  if (url){ if (t.kind !== 'link' || t.url !== url){ t.kind = 'link'; t.url = url; t.shot = ''; t.peek = 'none'; queuePeeks(); } }
-  else if (!v || (OTHER_LINK.test(v) && !JUNK_LINK.test(v))){ t.kind = 'note'; t.url = v; t.shot = ''; t.peek = 'na'; }
+  if (url){ if (t.kind !== 'link' || t.url !== url){ t.kind = 'link'; t.url = url; t.shot = ''; t.peek = 'none'; delete t.check; queuePeeks(); } }
+  else if (!v || (OTHER_LINK.test(v) && !JUNK_LINK.test(v))){ t.kind = 'note'; t.url = v; t.shot = ''; t.peek = 'na'; delete t.check; }
   else { toast("That doesn't look like a link"); $('pvUrl').value = t.url || ''; return; }
   save(); refreshTile(t.id); renderPreview(false);
 }
